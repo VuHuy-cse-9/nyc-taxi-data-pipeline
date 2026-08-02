@@ -11,9 +11,9 @@ def create_spark_session() -> SparkSession:
     # .master(settings.spark_master) \
     builder: SparkSession.Builder = SparkSession.builder\
         .appName(settings.spark_app_name) \
-        .config('spark.memory.fraction', '0.6')\
-        .config("spark.executor.memory", "2g")\
-        .config("spark.driver.memory", "2g") \
+        .config('spark.memory.fraction', '0.9')\
+        .config("spark.executor.memory", "12g")\
+        .config("spark.driver.memory", "12g") \
         .config('spark.hadoop.fs.s3a.endpoint', settings.minio_endpoint)\
         .config('spark.hadoop.fs.s3a.access.key', settings.minio_access_key)\
         .config('spark.hadoop.fs.s3a.secret.key', settings.minio_secret_key)\

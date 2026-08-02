@@ -10,7 +10,11 @@ RUN apt-get update && apt-get install -y git curl && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-COPY . .
+COPY batch_processing/ .
+COPY pyproject.toml .
+
+# For faster installation
+COPY .venv .
 
 RUN uv sync --extra spark
 

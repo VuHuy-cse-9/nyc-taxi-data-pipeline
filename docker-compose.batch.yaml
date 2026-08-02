@@ -1,7 +1,3 @@
-networks:
-  nyc_network:
-    driver: bridge
-
 services:
   ####################
   #### DATA LAYER ####
@@ -19,7 +15,7 @@ services:
       MINIO_ROOT_USER: "${MINIO_ACCESS_KEY}"
       MINIO_ROOT_PASSWORD: "${MINIO_SECRET_KEY}"
     networks:
-      - nyc_network
+      - doan_nyc_network
 
 
   datamart_db:
@@ -32,7 +28,7 @@ services:
       POSTGRES_PASSWORD: '${DATAMART_PASSWORD}'
       POSTGRES_DB: "${DATAMART_DB}"
     networks:
-      - nyc_network
+      - doan_nyc_network
     volumes:
       - ./local/volumes/datamart_db:/var/lib/postgresql/data
     command: ["postgres", "-c", "port=5434"]
@@ -50,7 +46,7 @@ services:
     depends_on:
       - hive-metastore
     networks:
-      - nyc_network
+      - doan_nyc_network
 
   metastore_db:
     container_name: hive-metastore-db
@@ -62,7 +58,7 @@ services:
       POSTGRES_PASSWORD: '${METADATA_PASSWORD}'
       POSTGRES_DB: "${METADATA_DB}"
     networks:
-      - nyc_network
+      - doan_nyc_network
     volumes:
       - ./local/volumes/metastore_db:/var/lib/postgresql/data
 
@@ -102,7 +98,7 @@ services:
     depends_on:
       - metastore_db
     networks:
-      - nyc_network 
+      - doan_nyc_network 
 
   spark-master:
     build:
@@ -119,7 +115,7 @@ services:
       METADATA_URI: "thrift://hive-metastore:9083"
       DATAMART_ENDPOINT: "datamart_db"
     networks:
-      - nyc_network
+      - doan_nyc_network
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -134,8 +130,13 @@ services:
       METADATA_URI: "thrift://hive-metastore:9083"
       DATAMART_ENDPOINT: "datamart_db"
     networks:
-      - nyc_network
+      - doan_nyc_network
     depends_on:
       - spark-master
     extra_hosts:
       - "host.docker.internal:host-gateway" 
+
+
+networks:
+  doan_nyc_network:
+    external: true

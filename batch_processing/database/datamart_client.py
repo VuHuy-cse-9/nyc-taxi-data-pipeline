@@ -8,6 +8,12 @@ SOURCE2TABLE = {
     "fhvhv": settings.datamart_fhvhv_table
 }
 
+TABLE2SQL_PATHS = {
+    settings.datamart_yellow_taxi_table: "database/sql/datamart/yellow_taxi.sql",
+    settings.datamart_green_taxi_table: "database/sql/datamart/green_taxi.sql",
+    settings.datamart_fhvhv_table: "database/sql/datamart/fhvhv.sql"
+}
+
 def partition_exists(conn, table_name):
     query = """
         SELECT EXISTS (
@@ -20,6 +26,15 @@ def partition_exists(conn, table_name):
     with conn.cursor() as cur:
         cur.execute(query, (table_name,))
         return cur.fetchone()[0]
+
+def create_parent_table(conn, table_name):
+    sql_path = TABLE2SQL_PATHS[table_name]
+    with open(sql_path, 'r') as f:
+        sql = f.read() 
+    with conn.cursor() as cur:
+        cur.execute(sql)
+    conn.commit()
+    print(f"✅ Created parent table {table_name}")
 
 
 def create_partition(conn, datasource, year, month):
@@ -53,6 +68,18 @@ def main():
     )
 
     with psycopg.connect(conn_str) as conn:
+
+        # Step 1: Create parent table
+        if partition_exists(conn, SOURCE2TABLE[settings.datasource_to_download]):
+            print(f"ℹ️ Parent table already exists: {SOURCE2TABLE[settings.datasource_to_download]}")
+        else:
+            create_parent_table(
+                conn, 
+                SOURCE2TABLE[settings.datasource_to_download]
+            )
+            print(f"✅ Created parent table: {SOURCE2TABLE[settings.datasource_to_download]}")
+        
+        # Step 2: Create partition
         if partition_exists(conn, partition_table):
             print(f"ℹ️ Partition already exists: {partition_table}")
         else:
