@@ -64,7 +64,7 @@ services:
         DATASOURCE1_USER: ${DATASOURCE1_USER}
         DATASOURCE1_PASSWORD: ${DATASOURCE1_PASSWORD}
     volumes:
-      - ./dataset/samples/csv:/data
+      - ./dataset:/data
     networks:
       - doan_nyc_network
     depends_on:
@@ -76,7 +76,7 @@ services:
     environment:
         DATASOURCE2_HOST: datasource2
     volumes:
-      - ./dataset/samples/csv:/data
+      - ./dataset:/data
     networks:
       - doan_nyc_network
     depends_on:
@@ -89,7 +89,7 @@ services:
         DATASOURCE3_HOST: datasource3
         DATASOURCE3_PORT: 27017
     volumes:
-      - ./dataset/samples/csv:/data
+      - ./dataset:/data
     networks:
       - doan_nyc_network
     depends_on:
