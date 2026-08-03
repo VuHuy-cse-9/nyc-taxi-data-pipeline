@@ -83,7 +83,7 @@ def main():
     time.sleep(2)  # Wait for keyspace to be fully created
     session.execute(CREATE_TABLE)
     print("Inserting sample records...")
-    yellow_taxi_df = pd.read_csv("/data/yellow_taxi.csv")
+    yellow_taxi_df = pd.read_parquet("/data/yellow_taxi/yellow_tripdata_2025-11.parquet")
     yellow_taxi_df = yellow_taxi_df.rename(columns={
             'Airport_fee': 'airport_fee',
         })

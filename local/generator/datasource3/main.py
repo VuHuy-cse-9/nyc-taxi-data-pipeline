@@ -33,14 +33,14 @@ async def main():
     collection = db.fhvhv_taxi
     try:
         # Load dataset
-        df = pd.read_csv("/data/fhvhv.csv")
+        df = pd.read_parquet("/data/fhvhv/fhv_tripdata_2025-11.parquet")
         df = df.sort_values(by="pickup_datetime").reset_index(drop=True)
 
         for index, row in df.iterrows():
             record = {
                     key: v if pd.notna(v) else None for key, v in row.items()
                 }
-            # Intsert records
+            # Insert records
             await collection.insert_one(record)
 
             await asyncio.sleep(2.0)

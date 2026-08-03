@@ -10,7 +10,8 @@ WORKDIR /app
 RUN pip install --no-cache-dir \
     "python-dotenv" \
     "pandas" \
-    "pymongo==4.14.0"
+    "pymongo==4.14.0" \
+    "pyarrow"
 
 # Copy application code
 COPY main.py main.py

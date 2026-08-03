@@ -10,7 +10,8 @@ WORKDIR /app
 RUN pip install --no-cache-dir \
     "python-dotenv" \
     "cassandra-driver==3.29.2" \
-    "pandas"
+    "pandas" \
+    "pyarrow"
 
 # Copy application code
 COPY main.py main.py
