@@ -116,7 +116,7 @@ services:
       CONNECT_VALUE_CONVERTER_SCHEMA_REGISTRY_URL: http://schema-registry:8081
       CONNECT_PLUGIN_PATH: '/usr/share/java,/etc/kafka-connect/jars'
     volumes:
-      - $PWD/jars/connect_plugins:/etc/kafka-connect/jars
+      - $PWD/assets/jars/connect_plugins:/etc/kafka-connect/jars
     networks:
       - doan_nyc_network
 
@@ -189,7 +189,7 @@ services:
       CONNECT_VALUE_CONVERTER_SCHEMA_REGISTRY_URL: http://schema-registry:8081
       CONNECT_TOPIC_CREATION_ENABLE: true
     volumes:
-      - ./jars/debezium_plugins:/kafka/connect/plugins
+      - ./assets/jars/debezium_plugins:/kafka/connect/plugins
     networks:
       - doan_nyc_network
 
@@ -208,8 +208,11 @@ services:
 
   debezium-init:
     build:
-      context: ./local/debezium
+      context: ./src/online_pipeline/debezium
     container_name: debezium-init
+    environment:
+      GREEN_TAXI_DATASOURCE_HOST: ${GREEN_TAXI_DATASOURCE_HOST:-green_taxi_datasource}
+      FHVHV_TAXI_DATASOURCE_HOST: ${FHVHV_TAXI_DATASOURCE_HOST:-fhvhv_taxi_datasource}
     depends_on:
       debezium:
         condition: service_healthy
@@ -229,7 +232,7 @@ services:
         jobmanager.rpc.address: flink-jobmanager
         parallelism.default: 8
     volumes:
-      - ./jars:/opt/flink/usrlib
+      - ./assets/jars:/opt/flink/usrlib
     networks:
       - doan_nyc_network
 
@@ -240,7 +243,7 @@ services:
     command: taskmanager
     scale: 1
     volumes:
-      - ./jars:/opt/flink/usrlib
+      - ./assets/jars:/opt/flink/usrlib
     environment:
       - |
         FLINK_PROPERTIES=
@@ -248,5 +251,24 @@ services:
         taskmanager.numberOfTaskSlots: 2
         taskmanager.memory.flink.size: 2g
         taskmanager.memory.process.size: 3g
+    networks:
+      - doan_nyc_network
+
+  flink-job-init:
+    build:
+      context: ./src/online_pipeline/stream_engine
+      dockerfile: Dockerfile.job-init
+    container_name: flink-job-init
+    command: ["bash", "/opt/stream-engine/submit-job.sh"]
+    environment:
+      FLINK_JOB_WAIT_FOR_COMPLETION: "false"
+    depends_on:
+      flink-jobmanager:
+        condition: service_started
+      flink-taskmanager:
+        condition: service_started
+    volumes:
+      - ./src/online_pipeline/stream_engine:/opt/stream-engine:ro
+      - ./assets/jars:/opt/flink/usrlib:ro
     networks:
       - doan_nyc_network
