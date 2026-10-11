@@ -137,8 +137,8 @@ Storage Layer:
 
 Compute Layer:
 
-1. Hive metadata store, metadata db, Trino: Trino and its corresponding services, where development team would connect and fetch data from all stages (data-lake, data warehouse, and data mart).
-2. Spark Cluster: We hosts a spark cluster, so the orchestrator could submit task into.
+1. Spark Cluster: We host a Spark cluster so the orchestrator can submit tasks.
+2. Trino, Hive Metastore, and its metadata database: a query service for the development team to fetch data from all stages (data lake, data warehouse, and data mart).
 
 Orchestrator:
 
@@ -146,23 +146,18 @@ Orchestrator:
 
 ### B. Setup
 
-Run this command to start all services except airflow
+Start source services first so the shared network exists. The development stack provides Hive Metastore, which Spark uses; then start the offline pipeline and Airflow together:
 
 ```cpp
-docker compose -f docker-compose.batch.yaml up -d
-```
-
-Run this command to start airflow
-
-```cpp
-docker compose -f docker-compose.airflow.yaml up -d
+docker compose -f docker-compose.development.yaml up -d
+docker compose -f docker-compose.offline.yaml up -d
 ```
 
 ### C. Components in details
 
 #### 🌿 Minio
 
-The way I setup Minio is in `docker-compose.batch.yaml` file, service name `minio` .
+The way I setup Minio is in `docker-compose.offline.yaml` file, service name `minio` .
 
 Recently, Minio has been from open to closed source. Therefore, I use image `minio/minio:RELEASE.2025-01-20T14-49-07Z-cpuv1` , which is an open-source version.
 
@@ -182,7 +177,7 @@ Figure 5: Minio object storage for data lake and data warehouse.
 
 1. **Configuration**
 
-The way I setup datamart is in `docker-compose.batch.yaml` file, service name `datamart_db` where PostgreSQL is used as a database for datamart.
+The way I setup datamart is in `docker-compose.offline.yaml` file, service name `datamart_db` where PostgreSQL is used as a database for datamart.
 
 Similar to Minio, I bind local host path to service `./local/volumes/datamart_db` so that data could persist for development. Service is opened on port 5434, and other info you could see in environment file. You could connect to datamart via any database Connection Software (e.g DBeaver).
 
@@ -242,7 +237,7 @@ Because of that, the development team does not need to switch between multiple q
 
 🛠️ **Configuration**
 
-The Trino platform in this project contains three components (configured in `docker-compose.batch.yaml`):
+The Trino platform in this project contains three components (configured in `docker-compose.development.yaml`):
 
 1. Trino Query Engine
 2. Hive Metastore
@@ -297,7 +292,7 @@ Specifically, Spark cluster contains two main components: 1) a master service th
 
 🛠️ **Configuration**
 
-The way I setup Spark cluster is in `docker-compose.batch.yaml`, service `spark-master` and `spark-worker` . Those base on custom image (`local/spark/Dockerfile`) a shared image: `apache/spark:4.0.2-java21` but I further run a script that can automatically run spark master, worker automatically.
+The way I setup Spark cluster is in `docker-compose.offline.yaml`, service `spark-master` and `spark-worker` . Those base on custom image (`local/spark/Dockerfile`) a shared image: `apache/spark:4.0.2-java21` but I further run a script that can automatically run spark master, worker automatically.
 
 If it starts successfully, you could visualize spark monitoring dashboard at `localhost:8080`
 
@@ -628,7 +623,7 @@ Cassandra is a **write-heavy** database - thanks to its Log-structured merge-tre
 
 In this setting, I use image `debezium/example-cassandra:3.1.3.Final` . This is an image based on `cassandra:4.0` but I also install Debezium for CDC that I would discuss in more detail latter.
 
-To visualize Cassandra, one option is to use Trino. If you have start Trino by running `docker-compose.batch.yaml`, you may use access Trino through DBeaver to visualize Cassandra database:
+To visualize Cassandra, one option is to use Trino. Start Trino with `docker-compose.development.yaml`, then access it through DBeaver to visualize Cassandra:
 
 ![Figure: Cassandra visualization through Trino.](assets/section4/image3.png)
 

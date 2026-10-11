@@ -10,8 +10,8 @@ Build the batch image before running DAG tasks:
 
 ```bash
 cd batch_processing && docker build -t doan-batch_processor:latest .
-docker compose -f docker-compose.airflow.yaml up -d
-docker compose -f docker-compose.airflow.yaml logs -f airflow-scheduler airflow-worker
+docker compose -f docker-compose.offline.yaml up -d
+docker compose -f docker-compose.offline.yaml logs -f airflow-scheduler airflow-worker
 ```
 
 The web UI is available at `http://localhost:8085`. Use `airflow dags list`, `airflow dags show green_taxi_dag`, or `airflow tasks test green_taxi_dag check_green_taxi_url 2025-01-01` inside an appropriate Airflow environment for focused validation.

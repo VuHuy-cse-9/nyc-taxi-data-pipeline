@@ -309,42 +309,81 @@ services:
       _PIP_ADDITIONAL_REQUIREMENTS: ''
     user: "0:0"
 
-  airflow-cli:
-    <<: *airflow-common
-    profiles:
-      - debug
-    environment:
-      <<: *airflow-common-env
-      CONNECTION_CHECK_MAX_COUNT: "0"
-    # Workaround for entrypoint issue. See: https://github.com/apache/airflow/issues/16252
-    command:
-      - bash
-      - -c
-      - airflow
-    depends_on:
-      <<: *airflow-common-depends-on
-
-  # You can enable flower by adding "--profile flower" option e.g. docker-compose --profile flower up
-  # or by explicitly targeted on the command line e.g. docker-compose up flower.
-  # See: https://docs.docker.com/compose/profiles/
-  flower:
-    <<: *airflow-common
-    command: celery flower
-    profiles:
-      - flower
+  # Offline pipeline services
+  ####################
+  #### DATA LAYER ####
+  ####################
+  minio:
+    image: minio/minio:RELEASE.2025-01-20T14-49-07Z-cpuv1
+    container_name: lakehouse-minio
     ports:
-      - "5555:5555"
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:5555/"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
-    restart: always
+      - 9000:9000
+      - 9001:9001
+    volumes:
+      - ./local/volumes/minio/data:/data
+    command: server --console-address ":9001" /data
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ACCESS_KEY}"
+      MINIO_ROOT_PASSWORD: "${MINIO_SECRET_KEY}"
+    networks:
+      - doan_nyc_network
+
+
+  datamart_db:
+    container_name: datamart_db
+    image: postgres:17
+    ports:
+      - '5434:5434' # Access via Thrift protocol
+    environment:
+      POSTGRES_USER: '${DATAMART_USER}'
+      POSTGRES_PASSWORD: '${DATAMART_PASSWORD}'
+      POSTGRES_DB: "${DATAMART_DB}"
+    networks:
+      - doan_nyc_network
+    volumes:
+      - ./local/volumes/datamart_db:/var/lib/postgresql/data
+    command: ["postgres", "-c", "port=5434"]
+
+  ################################
+  ######## COMPUTE LAYER #########
+  ################################
+  spark-master:
+    build:
+      context: local/spark
+      dockerfile: Dockerfile
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    environment:
+      MODE: "master"
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  spark-worker:
+    build:
+      context: local/spark
+      dockerfile: Dockerfile
+    environment:
+      MODE: "worker"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
     depends_on:
-      <<: *airflow-common-depends-on
-      airflow-init:
-        condition: service_completed_successfully
+      - spark-master
+    extra_hosts:
+      - "host.docker.internal:host-gateway" 
+
+
 
 volumes:
   postgres-db-volume:

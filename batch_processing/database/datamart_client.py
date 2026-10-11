@@ -48,20 +48,26 @@ def create_partition(conn, datasource, year, month):
         end_date = date(year, month + 1, 1)
 
     sql = f"""
-    CREATE TABLE {partition_table}
+    CREATE TABLE IF NOT EXISTS {partition_table}
     PARTITION OF {parent_table}
     FOR VALUES FROM ('{start_date}') TO ('{end_date}');
     """
 
+    default_sql = f"""
+    CREATE TABLE IF NOT EXISTS {parent_table}_default
+    PARTITION OF {parent_table}
+    DEFAULT;
+    """
+    
+
     with conn.cursor() as cur:
         cur.execute(sql)
+        cur.execute(default_sql)
     conn.commit()
     print(f"✅ Created partition {partition_table}")
 
 
 def main():
-    partition_table = f"{SOURCE2TABLE[settings.datasource_to_download]}_{settings.ingestion_year}_{settings.ingestion_month:02d}"
-
     conn_str = (
         f"host={settings.datamart_endpoint} port={settings.datamart_port} dbname={settings.datamart_db} "
         f"user={settings.datamart_user} password={settings.datamart_password}"
@@ -80,15 +86,12 @@ def main():
             print(f"✅ Created parent table: {SOURCE2TABLE[settings.datasource_to_download]}")
         
         # Step 2: Create partition
-        if partition_exists(conn, partition_table):
-            print(f"ℹ️ Partition already exists: {partition_table}")
-        else:
-            create_partition(
-                conn, 
-                settings.datasource_to_download, 
-                settings.ingestion_year, 
-                settings.ingestion_month
-            )
+        create_partition(
+            conn, 
+            settings.datasource_to_download, 
+            settings.ingestion_year, 
+            settings.ingestion_month
+        )
 
 
 if __name__ == "__main__":

@@ -18,8 +18,8 @@ Use Python 3.9+ and UV. Install only the stack you need because the optional dep
 uv sync --extra spark       # batch processing and Airflow dependencies
 uv sync --extra flink       # PyFlink streaming dependencies
 uv sync --extra feast       # Feast and feature-store dependencies
-docker compose -f docker-compose.batch.yaml up -d
-docker compose -f docker-compose.airflow.yaml up -d
+docker compose -f docker-compose.development.yaml up -d
+docker compose -f docker-compose.offline.yaml up -d
 docker compose -f docker-compose.stream.yaml up -d
 ```
 
