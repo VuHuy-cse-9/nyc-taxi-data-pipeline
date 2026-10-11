@@ -24,15 +24,13 @@ class Config(BaseSettings):
     yellow_taxi_dataset_name: str = "yellow_taxi"
 
 
-    # Data mart
+    # Dashboard PostgreSQL sink
     datamart_endpoint: str = "localhost"
     datamart_port: int = 5434
     datamart_user: str = "datamart_user"
     datamart_password: str = "datamart_password"
     datamart_db: str = "datamart"
-    datamart_yellow_taxi_table: str = "yellow_taxi_mart"
-    datamart_green_taxi_table: str = "green_taxi_mart"
-    datamart_fhvhv_table: str = "fhvhv_mart"
+    dashboard_table: str = "team_a_monitoring_dashboard"
     
     # Spark configuration
     spark_master: str = "spark://localhost:7077"

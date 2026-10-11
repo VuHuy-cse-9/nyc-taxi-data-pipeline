@@ -70,44 +70,59 @@ with DAG(
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Warehouse job
-    run_warehouse_batch_processor = DockerOperator(
-        task_id="run_warehouse_fhvhv_job",
+    # Preprocess job
+    run_preprocess_batch_processor = DockerOperator(
+        task_id="run_preprocess_fhvhv_job",
         image="doan-batch_processor:latest",
-        container_name="warehouse_fhvhv_container",
+        container_name="preprocess_fhvhv_container",
         api_version="auto",
         auto_remove="force",
-        command="uv run -m datawarehouse.fhvhv",
+        command="uv run -m preprocess.fhvhv",
         environment=common_env,
         docker_url="unix://var/run/docker.sock",  # adjust if remote
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Create partition job
-    run_create_partition_job = DockerOperator(
-        task_id="run_create_partition_fhvhv_job",
+    # Create the dashboard table and reporting-month partition.
+    run_create_dashboard_partition_job = DockerOperator(
+        task_id="run_create_dashboard_partition_fhvhv_job",
         image="doan-batch_processor:latest",
-        container_name="create_partition_fhvhv_container",
+        container_name="create_dashboard_partition_fhvhv_container",
         api_version="auto",
         auto_remove="force",
-        command="uv run -m database.datamart_client",
+        command="uv run -m database.dashboard_client",
         environment=common_env,
         docker_url="unix://var/run/docker.sock",  # adjust if remote
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Datamart job
-    run_datamart_batch_processor = DockerOperator(
-        task_id="run_datamart_fhvhv_job",
+    # Validate and write Parquet back to MinIO.
+    run_validate_batch_processor = DockerOperator(
+        task_id="run_validate_fhvhv_job",
         image="doan-batch_processor:latest",
-        container_name="datamart_fhvhv_container",
+        container_name="validate_fhvhv_container",
         api_version="auto",
         auto_remove="force",
-        command="uv run -m datamart.fhvhv",
+        command="uv run -m validate.fhvhv",
         environment=common_env,
         docker_url="unix://var/run/docker.sock",  # adjust if remote
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Run [ingestion->warehouse] parallel with [create_partition], then run datamart
-    run_check_url_job >> run_ingestion_batch_processor >> [run_warehouse_batch_processor, run_create_partition_job] >> run_datamart_batch_processor
+    # Aggregate validated trips into the team dashboard mart.
+    run_dashboard_batch_processor = DockerOperator(
+        task_id="run_dashboard_fhvhv_job",
+        image="doan-batch_processor:latest",
+        api_version="auto",
+        auto_remove="force",
+        command="uv run -m dashboard.dashboard",
+        environment=common_env,
+        docker_url="unix://var/run/docker.sock",
+        network_mode="doan_nyc_network",
+    )
+
+    run_check_url_job >> run_ingestion_batch_processor
+    run_ingestion_batch_processor >> [run_preprocess_batch_processor, run_create_dashboard_partition_job]
+    run_preprocess_batch_processor >> run_validate_batch_processor
+    run_validate_batch_processor >> run_dashboard_batch_processor
+    run_create_dashboard_partition_job >> run_dashboard_batch_processor

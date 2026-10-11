@@ -183,6 +183,8 @@ Similar to Minio, I bind local host path to service `./assets/volumes/datamart_d
 
 After connecting to database, I create three tables for each data sources. Below code is the SQL Green Taxi tables. You could locate other Table’s SQL at `src/offline_pipeline/batch_engine/database/sql/datamart`.
 
+These trip-level tables are retained for existing Feast definitions. The current offline Airflow workflow writes dashboard aggregates to `team_a_monitoring_dashboard`; it does not write new rows to the trip-level tables.
+
 ```sql
 CREATE TABLE green_taxi_mart (
     pickup_datetime TIMESTAMP,
@@ -304,24 +306,24 @@ Figure 7: Spark monitoring dashboard.
 
 🚃 **Implementation details**
 
-At data warehouse stage, I do several tasks:
+At the preprocessing stage, I do several tasks:
 
 - Filling default value for missing fields.
 - Categorize/Format values to our values for clarity. E.g for green data’s trip type, I transform index (1, 2) into meaningful string (STREET_HAIL, DISPATCH).
 - Create new features: e.g trip_duration_seconds is computed from pickup_datetime and dropoff_datetime.
 - Drop unused columns: e.g ehail_fee in Green Taxi.
 
-For more information, you could see at (`src/offline_pipeline/batch_engine/datawarehouse`). At datamart stage, I do:
+For more information, you could see at (`src/offline_pipeline/batch_engine/preprocess`). The validation stage then does:
 
 - Filtering out only valid records: 1) records with trip durations > 100s or 2) trip_miles > 0, and 3) client has paid for the trip (fare_amount), 4) pickup_datetime is not null.
 - Drop duplicate records.
 - Select only informative features.
 
-For more information, you could see at (`src/offline_pipeline/batch_engine/datamart`).
+For more information, you could see at (`src/offline_pipeline/batch_engine/validate`). It writes Parquet files to MinIO under `nyc_taxi_dataset/validated_<taxi_dataset>/<MM>_<YYYY>.parquet`. The dashboard job reads those validated files, computes zone/month features, and writes the aggregate rows to PostgreSQL.
 
 🔥 **Utilizing built-in function**
 
-For every step, I use built-in function in PySpark without any custom function to facilitate computation speed. Moreover, all operation is lazy (there is no join or group by operation) so Spark planning could optimize task for whole pipeline.
+Preprocessing, validation, and dashboard aggregation use built-in PySpark expressions rather than custom UDFs. Spark can optimize these lazy transformations before execution.
 
 🚕 **Connecting to data storage**
 
@@ -438,15 +440,25 @@ Figure: NYC taxi dataset for each taxi types in 2025
 
 🚞 **Pipeline’s tasks**
 
-For each pipeline, I create 4 tasks:
+For each pipeline, I create 6 tasks:
 
 | **Task name** | **Description** | **Operator** |
 | --- | --- | --- |
 | Check X url | Check whether the data of that day have been uploaded. | PythonOperator |
 | run_ingestion_X | Check parquet have already exist in data lake. If not, download data from website, and upload it to data lake. | DockerOperator |
-| run_warehouse_X | Run Spark code that read data from Minio data-lake bucket, compute, and insert back to data-warehouse bucket. | DockerOperator |
-| run_create_partition_X | We create a partition for schedule month for that source in data mart. | DockerOperator |
-| run_datamart_X | Run Spark code that read data from Minio data-warehouse bucket, compute and insert into created partition in data mart. | DockerOperator |
+| run_preprocess_X | Normalize source fields and write a monthly Delta dataset to MinIO. | DockerOperator |
+| run_validate_X | Filter invalid trips, remove duplicates, and write validated Parquet to MinIO. | DockerOperator |
+| run_create_dashboard_partition_X | Create the dashboard table and its reporting-month partition. | DockerOperator |
+| run_dashboard_X | Aggregate validated Parquet by month, taxi type, and pickup zone, then write the features to PostgreSQL. | DockerOperator |
+
+Preprocessed Delta datasets are stored under
+`nyc_taxi_dataset/preprocessed_<taxi_dataset>/<MM>_<YYYY>`. Validation writes
+Parquet under `nyc_taxi_dataset/validated_<taxi_dataset>/<MM>_<YYYY>.parquet`.
+Only the dashboard job writes feature rows to PostgreSQL. The
+`team_a_monitoring_dashboard` table has one row per report month, taxi type, and
+pickup zone, with total trips, fare revenue, average fare revenue per trip, and
+average trip miles. Fare revenue is the sum of `fare_amount`; for FHVHV this is
+the source `base_passenger_fare`, so tips and other charges are excluded.
 
 
 #### 🌿 Feature Store

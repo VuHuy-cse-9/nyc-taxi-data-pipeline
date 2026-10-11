@@ -1,6 +1,5 @@
 import pyspark.sql.functions as F
 from schemas.models import PaymentType
-import os
 from pyspark.sql import DataFrame
 from configs.config import settings
 
@@ -51,20 +50,15 @@ def process_payment_type(column_name: str)->F.Column:
 
 
 
-def write_to_warehouse(df: DataFrame, dataset_name: str):
-    """
-    Write DataFrame to Hive Metastore as a table.
-    """
-    # Save as parquet file
-    output_path = os.path.join(
-        settings.dataset_name, 
-        f"{dataset_name}.parquet")
-    # df.write.parquet(
-    #     f"s3a://{settings.warehouse_bucket}/{output_path}", mode="overwrite", compression="snappy")
-
-    df.write.format("delta").save(f"s3a://{settings.warehouse_bucket}/{output_path}")
-
-    return
+def write_preprocessed_data(df: DataFrame, dataset: str, month: int, year: int):
+    """Store normalized monthly data as a Delta dataset in MinIO."""
+    output_path = (
+        f"{settings.dataset_name}/preprocessed_{dataset}/"
+        f"{month:02d}_{year}"
+    )
+    df.write.format("delta").mode("overwrite").save(
+        f"s3a://{settings.warehouse_bucket}/{output_path}"
+    )
 
 
 def filter_data_path_by_month_year(obj_paths: List[str], month: int, year: int):

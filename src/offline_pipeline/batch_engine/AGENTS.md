@@ -2,7 +2,7 @@
 
 ## Module Purpose and Layout
 
-`src/offline_pipeline/batch_engine/` implements the offline NYC Taxi pipeline: website Parquet data → MinIO Bronze (`data-lake`) → Delta Silver (`data-warehouse`) → partitioned PostgreSQL Gold tables. Keep shared code in `commons/` and `configs/`; storage clients and DDL belong in `database/`; taxi-specific transformations belong in matching `datawarehouse/` and `datamart/` modules. Preserve parallel `green_taxi.py`, `yellow_taxi.py`, and `fhvhv.py` implementations.
+`src/offline_pipeline/batch_engine/` implements the offline NYC Taxi pipeline: website Parquet data → MinIO Bronze (`data-lake`) → preprocessing Delta and validated Parquet in MinIO (`data-warehouse`) → monthly zone aggregates in PostgreSQL. Keep shared code in `commons/` and `configs/`; storage clients and DDL belong in `database/`; taxi-specific preprocessing and validation entry points belong in `preprocess/` and `validate/`; dashboard aggregation and its PostgreSQL sink belong in `dashboard/`.
 
 ## Development Commands
 
@@ -10,16 +10,17 @@ From the repository root, install Spark dependencies with `uv sync --extra spark
 
 ```bash
 uv run -m ingest.ingest
-uv run -m datawarehouse.green_taxi
-uv run -m database.datamart_client
-uv run -m datamart.green_taxi
+uv run -m preprocess.green_taxi
+uv run -m validate.green_taxi
+uv run -m database.dashboard_client
+uv run -m dashboard.dashboard
 ```
 
 The offline Compose stack must be running before integration work. Configure endpoints, credentials, source type, and ingestion month through `.env`/environment variables; do not hardcode local hostnames or secrets.
 
 ## Coding and Data Contracts
 
-Use four-space Python indentation, `snake_case` names, and PySpark built-in expressions rather than UDFs. Preserve idempotent upload and partition behavior so Airflow retries are safe. Warehouse output is Delta on MinIO; datamart tables are monthly range-partitioned by `pickup_datetime`. Maintain schema names, timestamp normalization, and valid-record filters across all taxi types. Put DDL changes under `database/sql/` and update every affected reader/writer together.
+Use four-space Python indentation, `snake_case` names, and PySpark built-in expressions rather than UDFs. Preserve idempotent upload and partition behavior so Airflow retries are safe. Preprocessing output is Delta on MinIO; validation output is Parquet on MinIO; only `dashboard/` writes feature rows to PostgreSQL. The dashboard table is monthly range-partitioned by `report_month`. Maintain schema names, timestamp normalization, and valid-record filters across all taxi types. Put DDL changes under `database/sql/` and update every affected reader/writer together.
 
 ## Validation and Changes
 

@@ -1,11 +1,10 @@
 from pyspark.sql import DataFrame
-from datawarehouse.yellow_taxi import (
+import pyspark.sql.functions as F
+from preprocess.common import (
     transform_ts_to_asia_timezone,
     ensure_boolean_type
 )
-from datawarehouse.common import (
-    ingest_data, write_to_warehouse
-)
+from preprocess.common import ingest_data, write_preprocessed_data
 from configs.spark import create_spark_session
 from configs.config import settings
 
@@ -56,10 +55,13 @@ def main():
     # Preprocess datas
     df = preprocess(df)
 
-    
-    write_to_warehouse(
-        df, 
-        f"{settings.fhvhv_dataset_name}/{settings.ingestion_month:02d}_{settings.ingestion_year}"
+    df = df.withColumn("taxi_type", F.lit("fhvhv"))
+
+    write_preprocessed_data(
+        df,
+        settings.fhvhv_dataset_name,
+        settings.ingestion_month,
+        settings.ingestion_year,
     )
 
     spark.stop()

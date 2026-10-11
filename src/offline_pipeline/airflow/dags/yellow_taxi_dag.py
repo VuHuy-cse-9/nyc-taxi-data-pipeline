@@ -70,44 +70,59 @@ with DAG(
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Warehouse job
-    run_warehouse_batch_processor = DockerOperator(
-        task_id="run_warehouse_yellow_taxi_job",
+    # Preprocess job
+    run_preprocess_batch_processor = DockerOperator(
+        task_id="run_preprocess_yellow_taxi_job",
         image="doan-batch_processor:latest",
-        container_name="warehouse_yellow_taxi_container",
+        container_name="preprocess_yellow_taxi_container",
         api_version="auto",
         auto_remove="force",
-        command="uv run -m datawarehouse.yellow_taxi",
+        command="uv run -m preprocess.yellow_taxi",
         environment=common_env,
         docker_url="unix://var/run/docker.sock",  # adjust if remote
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Create partition job
-    run_create_partition_job = DockerOperator(
-        task_id="run_create_partition_yellow_taxi_job",
+    # Create the dashboard table and reporting-month partition.
+    run_create_dashboard_partition_job = DockerOperator(
+        task_id="run_create_dashboard_partition_yellow_taxi_job",
         image="doan-batch_processor:latest",
-        container_name="create_partition_yellow_taxi_container",
+        container_name="create_dashboard_partition_yellow_taxi_container",
         api_version="auto",
         auto_remove="force",
-        command="uv run -m database.datamart_client",
+        command="uv run -m database.dashboard_client",
         environment=common_env,
         docker_url="unix://var/run/docker.sock",  # adjust if remote
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Datamart job
-    run_datamart_batch_processor = DockerOperator(
-        task_id="run_datamart_yellow_taxi_job",
+    # Validate and write Parquet back to MinIO.
+    run_validate_batch_processor = DockerOperator(
+        task_id="run_validate_yellow_taxi_job",
         image="doan-batch_processor:latest",
-        container_name="datamart_yellow_taxi_container",
+        container_name="validate_yellow_taxi_container",
         api_version="auto",
         auto_remove="force",
-        command="uv run -m datamart.yellow_taxi",
+        command="uv run -m validate.yellow_taxi",
         environment=common_env,
         docker_url="unix://var/run/docker.sock",  # adjust if remote
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Run [ingestion->warehouse] parallel with [create_partition], then run datamart
-    run_check_url_job >> run_ingestion_batch_processor >> [run_warehouse_batch_processor, run_create_partition_job] >> run_datamart_batch_processor
+    # Aggregate validated trips into the team dashboard mart.
+    run_dashboard_batch_processor = DockerOperator(
+        task_id="run_dashboard_yellow_taxi_job",
+        image="doan-batch_processor:latest",
+        api_version="auto",
+        auto_remove="force",
+        command="uv run -m dashboard.dashboard",
+        environment=common_env,
+        docker_url="unix://var/run/docker.sock",
+        network_mode="doan_nyc_network",
+    )
+
+    run_check_url_job >> run_ingestion_batch_processor
+    run_ingestion_batch_processor >> [run_preprocess_batch_processor, run_create_dashboard_partition_job]
+    run_preprocess_batch_processor >> run_validate_batch_processor
+    run_validate_batch_processor >> run_dashboard_batch_processor
+    run_create_dashboard_partition_job >> run_dashboard_batch_processor
