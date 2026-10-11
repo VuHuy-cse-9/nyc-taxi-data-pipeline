@@ -1,9 +1,9 @@
 .venv
 __pycache__
 **/__pycache__
-dataset
+datasets
 artifacts
-local/volumes
-airflow/logs
-local/spark/jars/bundle-2.32.24.jar
-batch_processing/jars/bundle-2.32.24.jar
+assets/volumes
+assets/jars/
+src/offline_pipeline/airflow/logs
+assets/jars/spark/bundle-2.32.24.jar

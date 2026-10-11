@@ -1,0 +1,5 @@
+.git
+datasets
+assets/volumes
+src/offline_pipeline/airflow/logs
+**/__pycache__

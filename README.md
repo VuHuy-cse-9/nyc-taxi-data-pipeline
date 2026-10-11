@@ -92,8 +92,8 @@ Figure 2: Data sources Architecture.
 This component contains:  1) **Websites** for us to download dataset, 2) Three databases that we simulate the providers of each source (green, yellow, for hire vehicle) are independent, and each use their owned database. The architecture is illustrated in the figure. For the database, specifically, we simulate:
 
 1. PostgreSQL for Green Taxi provider.
-2. MongoDB for Yellow Taxi provider.
-3. Cassandra for For-Hire-Vehicle provider.
+2. Cassandra for Yellow Taxi provider.
+3. MongoDB for For-Hire-Vehicle (FHVHV) provider.
 
 Our system should utilize both 1) offline dataset, that Websites has stored, compressed for all three sources, and 2) Capture real-time data that constantly insert into their database, so we can compute online features.
 
@@ -161,7 +161,7 @@ The way I setup Minio is in `docker-compose.offline.yaml` file, service name `mi
 
 Recently, Minio has been from open to closed source. Therefore, I use image `minio/minio:RELEASE.2025-01-20T14-49-07Z-cpuv1` , which is an open-source version.
 
-I binds volume from a host path `./local/volumes/minio/data`, so that data could persist during our development. Feel free to convert it into Docker volume.
+I binds volume from a host path `./assets/volumes/minio/data`, so that data could persist during our development. Feel free to convert it into Docker volume.
 
 In the environment file (.env), I currently set the login account for minio as `minio_access_key` (account) and `minio_secret_key` (password).
 
@@ -179,9 +179,9 @@ Figure 5: Minio object storage for data lake and data warehouse.
 
 The way I setup datamart is in `docker-compose.offline.yaml` file, service name `datamart_db` where PostgreSQL is used as a database for datamart.
 
-Similar to Minio, I bind local host path to service `./local/volumes/datamart_db` so that data could persist for development. Service is opened on port 5434, and other info you could see in environment file. You could connect to datamart via any database Connection Software (e.g DBeaver).
+Similar to Minio, I bind local host path to service `./assets/volumes/datamart_db` so that data could persist for development. Service is opened on port 5434, and other info you could see in environment file. You could connect to datamart via any database Connection Software (e.g DBeaver).
 
-After connecting to database, I create three tables for each data sources. Below code is the SQL Green Taxi tables. You could locate other Table’s SQL at `batch_processing/database/sql/datamart`.
+After connecting to database, I create three tables for each data sources. Below code is the SQL Green Taxi tables. You could locate other Table’s SQL at `src/offline_pipeline/batch_engine/database/sql/datamart`.
 
 ```sql
 CREATE TABLE green_taxi_mart (
@@ -245,7 +245,7 @@ The Trino platform in this project contains three components (configured in `doc
 
 Trino uses Hive Metastore to store metadata about connected sources (for example, S3/Minio and PostgreSQL connection information). Hive Metastore itself persists metadata in Metastore DB.
 
-To provide S3-Minio connection information for Trino, the project defines `local/trino/catalog/dwh.properties` and mounts it into `/etc/trino/catalog` inside the Trino container.
+To provide S3-Minio connection information for Trino, the project defines `src/development/trino/catalog/dwh.properties` and mounts it into `/etc/trino/catalog` inside the Trino container.
 
 Currently, Trino runs in standalone mode (single service acting as both coordinator/master and worker). In production, it is recommended to separate master/coordinator and worker nodes.
 
@@ -292,7 +292,7 @@ Specifically, Spark cluster contains two main components: 1) a master service th
 
 🛠️ **Configuration**
 
-The way I setup Spark cluster is in `docker-compose.offline.yaml`, service `spark-master` and `spark-worker` . Those base on custom image (`local/spark/Dockerfile`) a shared image: `apache/spark:4.0.2-java21` but I further run a script that can automatically run spark master, worker automatically.
+The way I setup Spark cluster is in `docker-compose.offline.yaml`, service `spark-master` and `spark-worker` . Those base on custom image (`src/offline_pipeline/batch_engine/spark/Dockerfile`) a shared image: `apache/spark:4.0.2-java21` but I further run a script that can automatically run spark master, worker automatically.
 
 If it starts successfully, you could visualize spark monitoring dashboard at `localhost:8080`
 
@@ -311,13 +311,13 @@ At data warehouse stage, I do several tasks:
 - Create new features: e.g trip_duration_seconds is computed from pickup_datetime and dropoff_datetime.
 - Drop unused columns: e.g ehail_fee in Green Taxi.
 
-For more information, you could see at (`batch_processing/datawarehouse`). At datamart stage, I do:
+For more information, you could see at (`src/offline_pipeline/batch_engine/datawarehouse`). At datamart stage, I do:
 
 - Filtering out only valid records: 1) records with trip durations > 100s or 2) trip_miles > 0, and 3) client has paid for the trip (fare_amount), 4) pickup_datetime is not null.
 - Drop duplicate records.
 - Select only informative features.
 
-For more information, you could see at (`batch_processing/datamart`).
+For more information, you could see at (`src/offline_pipeline/batch_engine/datamart`).
 
 🔥 **Utilizing built-in function**
 
@@ -365,7 +365,7 @@ Airflow is an orchestration platform that is widely used in the industry. In our
 
 🛠️ **Configuration**
 
-I currently use Airflow version 3.1.7, the recently up-to-date version of Airflow. By default, Airflow binds three volumes to local host. We only need to care about volume dag binding at `airflow/dags` folder. This is the place where I put all dags code.
+I currently use Airflow version 3.1.7, the recently up-to-date version of Airflow. By default, Airflow binds three volumes to local host. We only need to care about volume dag binding at `src/offline_pipeline/airflow/dags` folder. This is the place where I put all dags code.
 
 If you run Airflow successfully, you could access Airflow at [`localhost:8085`](http://localhost:8085) . The login information is `airflow` for both username and password.
 
@@ -376,7 +376,7 @@ Figure 8: Airflow’s DAG Dashboard
 Since task within pipeline bases on 🐋 **DockerOperator**, please build the docker image so that it can use by run the command:
 
 ```bash
-cd batch_processing
+cd src/offline_pipeline/batch_engine
 docker build -t doan-batch_processor:latest .
 ```
 
@@ -472,7 +472,7 @@ The Feast setup consists of the following components:
 - **Online Store**: Redis - Provides low-latency feature serving for real-time predictions
 - **Registry**: SQL-based registry stored in PostgreSQL - Tracks feature definitions and metadata
 
-**Feature Repository Structure** (`feature_store/feature_repo/`):
+**Feature Repository Structure** (`src/development/feature_store/feature_repo/`):
 
 1. **`feature_store.yaml`**: Central configuration file defining:
      - Project name and provider settings
@@ -500,7 +500,7 @@ The Feast setup consists of the following components:
 
 **1. Initialize Feast Repository:**
 ```bash
-cd feature_store
+cd src/development/feature_store
 feast apply
 ```
 This command registers all feature definitions (entities, sources, and views) to the registry.
@@ -514,7 +514,7 @@ This copies features from the offline store (PostgreSQL) to the online store (Re
 
 🔌 **API Endpoints**
 
-The FastAPI application (`feature_store/app.py`) provides the following endpoints:
+The FastAPI application (`src/development/feature_store/app.py`) provides the following endpoints:
 
 **POST `/get-features`**
 - **Purpose**: Retrieve features from online store for real-time inference
@@ -569,9 +569,9 @@ Moreover, the providers may already have their owned database, for example:
 
 In our system, I also use these databases for different data sources, specifically:
 
-- PostgreSQL for Green Taxi Source.
-- MongoDB for Yellow Taxi Source.
-- Cassandra for for-hire-vehicle Source.
+- PostgreSQL (`green_taxi_datasource`) for Green Taxi Source.
+- Cassandra (`yellow_taxi_datasource`) for Yellow Taxi Source.
+- MongoDB (`fhvhv_taxi_datasource`) for For-Hire-Vehicle (FHVHV) Source.
 
 #### 🛠️ **Configuration**
 
@@ -587,28 +587,16 @@ I also turn on Write Ahead Log (WAL) by setting `wal_level=logical` when startin
 
 I use image `mongodb-community-server:7.0.30-ubi9` .
 
-To enable CDC latter, although MongoDB provides feature similar to WAL in PostgreSQL, it only activate when MongoDB is configured more than one node. Therefore, I decide to run MongoDB in Replication mode.
+MongoDB change streams (used for CDC) require a replica set or sharded cluster. For local development, I run a single-node replica set.
 
-After  `datasource3` service (MongoDB) have been started up, run below command to execute into mongosh.
+The Compose service `fhvhv_taxi_datasource` starts MongoDB with replica set `rs0` and automatically initiates the single member `fhvhv_taxi_datasource:27017`. The settings live in `src/data_source/mongodb/mongod.conf`; no manual `mongosh` setup is needed. The named `mongodb_data` volume preserves the replica set configuration across container restarts. A compatibility network alias keeps existing replica set configurations that advertise `datasource3:27017` reachable.
 
-```bash
-# Execute into Mongo container
-docker exec -it datasource3 /bin/bash
-# Run Mongosh
-mongosh
-```
+This single-node replica set is intended for local CDC development. It provides a primary node for writes and reads, but does not provide the availability of a multi-node production replica set.
 
-Then, copy the content within `local/mongodb/init-replica-set.js` , and past into mongosh terminal.  The result may like this:
-
-![Screenshot 2026-02-21 at 10.07.37.png](assets/section4/image1.png)
-Figure 11: MongoDB replica set configuration.
-
-In the last line, we can see: `rs0` named of the replication set, and there is a single node in this set (Primary node, accept both write, read). `datasource3:27017` means this member only accept domain name `datasource3` (for other container connect to).
-
-[Optional] Visualize Mongo database: To visualize Mongo database, please install MongoDB  UI application such as MongoDB compass.  Moreover, since the replication only accept `datasource3` domain name, I use a trick that map [localhost](http://localhost) IP address `127.0.0.1` to `datasource3` . In production, a DNS should be use instead. Please go to `/etc/hosts`  and add the line below: 
+[Optional] Visualize Mongo database: To visualize Mongo database, please install MongoDB UI application such as MongoDB Compass. Since the replica set advertises the `fhvhv_taxi_datasource` hostname, map `127.0.0.1` to that name in `/etc/hosts` to connect from the host:
 
 ```jsx
-127.0.0.1       datasource
+127.0.0.1       fhvhv_taxi_datasource
 ```
 
 After that, you can connect to MongoDB database:
@@ -629,11 +617,11 @@ To visualize Cassandra, one option is to use Trino. Start Trino with `docker-com
 
 Figure 13: Cassandra visualization through Trino.
 
-*(\*) Note: To make Trino know the connection information to Cassandra, I create a config file at `local/trino/catalog/cassandra.properties` and mount it into `/etc/trino/catalog`.*
+*(\*) Note: To make Trino know the connection information to Cassandra, I create a config file at `src/development/trino/catalog/cassandra.properties` and mount it into `/etc/trino/catalog`.*
 
 #### 🏭 Data Generator
 
-In `docker-compose.source.yaml` , there are three additional services named `x_generator`  which is a service that constantly insert record into these database. You may find more information about these services at `./local/generator`.
+In `docker-compose.source.yaml` , there are three additional services named `x_generator`  which is a service that constantly insert record into these database. You may find more information about these services at `./src/data_source/generator`.
 
 ### Debezium Connectors
 
@@ -659,17 +647,17 @@ Moreover, I also configure Debezium to allow AvroConverter by:
 
 1. Set `KEY_CONVERTER` and `VALUE_CONVERTER` to `io.confluent.connect.avro.AvroConverter`
 2. Set Env variables to connect Debezium to Schema Registry.
-3. Provide Debezium with required java packages at `./jars/debezium_plugins`.
+3. Provide Debezium with required java packages at `./assets/jars/debezium_plugins`.
 
 Since Debezium has already had built-in CDC packages for PostgreSQL and MongoDB, there is not need to install.
 
- After that, I submit PostgreSQL and MongoDB CDC configuration files through service `debezium-init` . You may find more information about these files at `local/debezium`.
+ After that, I submit PostgreSQL and MongoDB CDC configuration files through service `debezium-init` . You may find more information about these files at `src/online_pipeline/debezium`.
 
 👁️ **Cassandra**:
 
 Compared to PostgreSQL and MongoDB, CDC package for Cassandra needs to additionally install and run independently. For Cassandra 4.0, I found CDC package version `2.7.4.Final` is compatible with it. 
 
-All configuration file is located at `local/cassandra` . Specially, several steps need to be done include:
+All configuration file is located at `src/data_source/cassandra` . Specially, several steps need to be done include:
 
 1. Update Cassandra configuration file `cassandra.yaml` to enable cdc capture: `cdc_enabled: true`.
 2. Configure Cassandra CDC app (e.g Kafka broker, Cassandra connection info, etc) with `config.properties` 
@@ -711,7 +699,7 @@ Figure 14: Computation workflow of Flink.
 4. Online-feature processor: We compute online features that we have discussed in the DataSource section.
 5. Finally, we insert online feature back into Kafka topic `online-feature-topic`.
 
-The implementation details is listed at `stream_processing` .
+The implementation details is listed at `src/online_pipeline/stream_engine` .
 
 ![Figure: Flink monitoring dashboard.](assets/section4/image6.png)
 
@@ -734,7 +722,7 @@ I host a Flink cluster, specified at `docker-compose.stream.yaml` , service `fli
 In our Flink code, I use all built-in Flink function, from if-else condition, joining, data parsing, etc without any custom function to enable high-performance Flink computation. I believe these code’s files are a good reference for those who one to build Flink with Python since during our development, the reference code is somehow limited.
 
 ### Sink Connectors
-Finally, given a online-feature computed by Flink, I configure Kafka Sink Connectors to insert records into online-feature table in PostgreSQL datamart. Kafka Sink Connectors would automatically create a table if it doesn’t exist. The configuration file is located at `local/debezium/postgresql_sink.json`
+Finally, given a online-feature computed by Flink, I configure Kafka Sink Connectors to insert records into online-feature table in PostgreSQL datamart. Kafka Sink Connectors would automatically create a table if it doesn’t exist. The configuration file is located at `src/online_pipeline/debezium/postgresql_sink.json`
 
 ```json
 {

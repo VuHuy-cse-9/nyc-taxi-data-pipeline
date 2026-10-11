@@ -3,9 +3,9 @@ networks:
     external: true
 
 services:
-  datasource1:
+  green_taxi_datasource:
     image: postgres:15
-    container_name: datasource1
+    container_name: green_taxi_datasource
     command: ['postgres', '-c', 'wal_level=logical']
     ports:
       - "10001:5432"
@@ -17,11 +17,11 @@ services:
       - doan_nyc_network
 
 
-  datasource2:
+  yellow_taxi_datasource:
     image: cassandra-nyc:1.0.0
-    container_name: datasource2
+    container_name: yellow_taxi_datasource
     build:
-      context: ./local/cassandra
+      context: ./src/data_source/cassandra
     ports:
       - 9042:9042
     networks:
@@ -34,66 +34,73 @@ services:
     volumes:
       - cassandra_data:/var/lib/cassandra
 
-  datasource3:
+  fhvhv_taxi_datasource:
     image: mongodb/mongodb-community-server:7.0.30-ubi9
-    container_name: datasource3
+    container_name: fhvhv_taxi_datasource
     ports:
       - 27017:27017
-    command: >
-      mongod --dbpath /data/db --replSet rs0 --port 27017 --bind_ip_all
+    command:
+      - mongod
+      - --config
+      - /etc/mongod.conf
+      - --replSetMember=fhvhv_taxi_datasource:27017
     volumes:
       - mongodb_data:/data/db
-      - ./local/mongodb/init-replica-set.js:/scripts/init-replica-set.js
+      - ./src/data_source/mongodb/mongod.conf:/etc/mongod.conf:ro
     healthcheck:
-      test: echo 'rs.initiated = rs.status().hasOwnProperty("set") && rs.status().members.length > 0; rs.initiated' | mongo --quiet
+      test: ["CMD", "mongosh", "--quiet", "--eval", "if (!db.hello().isWritablePrimary) quit(1)"]
       interval: 10s
       timeout: 10s
       retries: 10
       start_period: 30s
     networks:
-      - doan_nyc_network
+      doan_nyc_network:
+        aliases:
+          # Keep persisted rs0 configurations reachable until they are reconfigured.
+          - datasource3
 
   # GENERATOR
-  datasource1_generator:
+  green_taxi_generator:
     build:
-      context: ./local/generator/datasource1
+      context: ./src/data_source/generator/datasource1
     environment:
-        DATASOURCE1_HOST: datasource1
+        DATASOURCE1_HOST: green_taxi_datasource
         DATASOURCE1_PORT: 5432
         DATASOURCE1_DB: ${DATASOURCE1_DB}
         DATASOURCE1_USER: ${DATASOURCE1_USER}
         DATASOURCE1_PASSWORD: ${DATASOURCE1_PASSWORD}
     volumes:
-      - ./dataset:/data
+      - ./datasets:/data
     networks:
       - doan_nyc_network
     depends_on:
-      - datasource1
+      - green_taxi_datasource
 
-  datasource2_generator:
+  yellow_taxi_generator:
     build:
-      context: ./local/generator/datasource2
+      context: ./src/data_source/generator/datasource2
     environment:
-        DATASOURCE2_HOST: datasource2
+        DATASOURCE2_HOST: yellow_taxi_datasource
     volumes:
-      - ./dataset:/data
+      - ./datasets:/data
     networks:
       - doan_nyc_network
     depends_on:
-      - datasource2
+      - yellow_taxi_datasource
 
-  datasource3_generator:
+  fhvhv_taxi_generator:
     build:
-      context: ./local/generator/datasource3
+      context: ./src/data_source/generator/datasource3
     environment:
-        DATASOURCE3_HOST: datasource3
+        DATASOURCE3_HOST: fhvhv_taxi_datasource
         DATASOURCE3_PORT: 27017
     volumes:
-      - ./dataset:/data
+      - ./datasets:/data
     networks:
       - doan_nyc_network
     depends_on:
-      - datasource3
+      fhvhv_taxi_datasource:
+        condition: service_healthy
 
 volumes:
   cassandra_data:

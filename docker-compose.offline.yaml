@@ -52,7 +52,7 @@ x-airflow-common:
   image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.1.7}
   # build: .
   env_file:
-    - ${ENV_FILE_PATH:-airflow/.env}
+    - ${ENV_FILE_PATH:-src/offline_pipeline/airflow/.env}
   networks:
     - doan_nyc_network
   environment:
@@ -77,10 +77,10 @@ x-airflow-common:
     # The following line can be used to set a custom config file, stored in the local config folder
     AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
   volumes:
-    - ${AIRFLOW_PROJ_DIR:-./airflow}/dags:/opt/airflow/dags
-    - ${AIRFLOW_PROJ_DIR:-./airflow}/logs:/opt/airflow/logs
-    - ${AIRFLOW_PROJ_DIR:-./airflow}/config:/opt/airflow/config
-    - ${AIRFLOW_PROJ_DIR:-./airflow}/plugins:/opt/airflow/plugins
+    - ${AIRFLOW_PROJ_DIR:-./src/offline_pipeline/airflow}/dags:/opt/airflow/dags
+    - ./assets/volumes/airflow/logs:/opt/airflow/logs
+    - ${AIRFLOW_PROJ_DIR:-./src/offline_pipeline/airflow}/config:/opt/airflow/config
+    - ${AIRFLOW_PROJ_DIR:-./src/offline_pipeline/airflow}/plugins:/opt/airflow/plugins
     - /var/run/docker.sock:/var/run/docker.sock
   user: "${AIRFLOW_UID:-1000}:0"
   group_add:
@@ -320,7 +320,7 @@ services:
       - 9000:9000
       - 9001:9001
     volumes:
-      - ./local/volumes/minio/data:/data
+      - ./assets/volumes/minio/data:/data
     command: server --console-address ":9001" /data
     environment:
       MINIO_ROOT_USER: "${MINIO_ACCESS_KEY}"
@@ -341,7 +341,7 @@ services:
     networks:
       - doan_nyc_network
     volumes:
-      - ./local/volumes/datamart_db:/var/lib/postgresql/data
+      - ./assets/volumes/datamart_db:/var/lib/postgresql/data
     command: ["postgres", "-c", "port=5434"]
 
   ################################
@@ -349,8 +349,8 @@ services:
   ################################
   spark-master:
     build:
-      context: local/spark
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/offline_pipeline/batch_engine/spark/Dockerfile
     ports:
       - "7077:7077"
       - "8080:8080"
@@ -368,8 +368,8 @@ services:
 
   spark-worker:
     build:
-      context: local/spark
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/offline_pipeline/batch_engine/spark/Dockerfile
     environment:
       MODE: "worker"
       MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"

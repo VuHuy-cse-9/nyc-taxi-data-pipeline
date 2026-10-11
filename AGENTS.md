@@ -2,13 +2,14 @@
 
 ## Project Structure & Module Organization
 
-This repository implements an NYC Taxi platform with batch and streaming paths.
+This repository implements an NYC Taxi data platform organized by platform module.
 
-- `batch_processing/` contains ingestion, Spark warehouse transformations, datamart loaders, shared configuration, and SQL schemas.
-- `airflow/dags/` defines the monthly Yellow, Green, and FHVHV batch workflows.
-- `stream_processing/` contains PyFlink parsing, preprocessing, schemas, and online-feature aggregation.
-- `feature_store/` provides the Feast repository and FastAPI service; use `feature_store/feature_repo/` for entities, sources, and feature views.
-- `local/` holds Docker service configuration and source-data generators. `docker-compose.*.yaml` files group the local stacks. Documentation and architecture assets live in `README.md`, `docs/`, and `assets/`.
+- `src/offline_pipeline/` contains Airflow orchestration and the Spark batch engine.
+- `src/online_pipeline/` contains the Debezium configuration and PyFlink stream engine.
+- `src/development/` contains the Feast feature store and Trino/Superset configuration.
+- `src/data_source/` contains source database configuration and data generators.
+- `assets/jars/` holds runtime JARs; `assets/volumes/` holds persistent local service data; `datasets/` holds generator input data.
+- Root `docker-compose.*.yaml` files group the service stacks. Documentation and architecture assets live in `README.md` and `assets/`.
 
 ## Build, Test, and Development Commands
 
@@ -23,7 +24,7 @@ docker compose -f docker-compose.offline.yaml up -d
 docker compose -f docker-compose.stream.yaml up -d
 ```
 
-Run batch modules from `batch_processing/`, for example `uv run -m ingest.ingest`. Submit the streaming job from `stream_processing/` with `flink run -m localhost:8090 -py main.py --pyFiles deps.zip`. Apply Feast definitions from `feature_store/feature_repo/` using `feast apply`.
+Run batch modules from `src/offline_pipeline/batch_engine/`, for example `uv run -m ingest.ingest`. Submit the streaming job from `src/online_pipeline/stream_engine/` with `flink run -m localhost:8090 -py main.py --pyFiles deps.zip`. Apply Feast definitions from `src/development/feature_store/feature_repo/` using `feast apply`.
 
 ## Coding Style & Naming Conventions
 
@@ -35,4 +36,4 @@ There is no automated unit-test suite or coverage target currently. `tests/featu
 
 ## Commit & Pull Request Guidelines
 
-Recent history uses concise imperative subjects, often prefixed with `feat:`, `fix:`, or `docs:`. Keep commits scoped, e.g. `fix: handle null pickup location`. Pull requests should state the affected pipeline, configuration or schema changes, validation performed, and any required service setup. Include screenshots only for documentation or UI-visible changes; never commit credentials, generated datasets, or `local/volumes/` data.
+Recent history uses concise imperative subjects, often prefixed with `feat:`, `fix:`, or `docs:`. Keep commits scoped, e.g. `fix: handle null pickup location`. Pull requests should state the affected pipeline, configuration or schema changes, validation performed, and any required service setup. Include screenshots only for documentation or UI-visible changes; never commit credentials, generated datasets, or `assets/volumes/` data.

@@ -4,8 +4,8 @@ services:
     ports:
       - "10000:8080"
     volumes:
-      - ./local/trino/etc:/usr/lib/trino/etc:ro
-      - ./local/trino/catalog:/etc/trino/catalog
+      - ./src/development/trino/etc:/usr/lib/trino/etc:ro
+      - ./src/development/trino/catalog:/etc/trino/catalog
     depends_on:
       - hive-metastore
     networks:
@@ -21,7 +21,7 @@ services:
       POSTGRES_PASSWORD: "${METADATA_PASSWORD}"
       POSTGRES_DB: "${METADATA_DB}"
     volumes:
-      - ./local/volumes/metastore_db:/var/lib/postgresql/data
+      - ./assets/volumes/metastore_db:/var/lib/postgresql/data
     networks:
       - doan_nyc_network
 

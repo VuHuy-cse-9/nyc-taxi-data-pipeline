@@ -13,7 +13,9 @@ services:
 
   feast-backend:
     image: feast-backend:latest
-    build: ./feature_store
+    build:
+      context: .
+      dockerfile: src/development/feature_store/Dockerfile
     container_name: feast-backend
     ports:
       - '8999:8000'
