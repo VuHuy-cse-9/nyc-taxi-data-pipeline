@@ -63,6 +63,20 @@ services:
     networks:
       - doan_nyc_network
 
+  kafka-clean-topic-init:
+    image: confluentinc/cp-server:7.9.2
+    depends_on:
+      broker:
+        condition: service_healthy
+    entrypoint: ["bash", "-lc"]
+    command:
+      - >-
+        kafka-topics --bootstrap-server broker:29092 --create --if-not-exists --topic clean.fhvhv_taxi
+        && kafka-topics --bootstrap-server broker:29092 --create --if-not-exists --topic clean.green_taxi
+        && kafka-topics --bootstrap-server broker:29092 --create --if-not-exists --topic clean.yellow_taxi
+    networks:
+      - doan_nyc_network
+
   # For managing Avro schemas
   schema-registry:
     image: confluentinc/cp-schema-registry:7.9.2
@@ -117,6 +131,12 @@ services:
       CONNECT_PLUGIN_PATH: '/usr/share/java,/etc/kafka-connect/jars'
     volumes:
       - $PWD/assets/jars/connect_plugins:/etc/kafka-connect/jars
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8083/connectors"]
+      start_period: 20s
+      interval: 10s
+      timeout: 5s
+      retries: 20
     networks:
       - doan_nyc_network
 
@@ -216,6 +236,8 @@ services:
     depends_on:
       debezium:
         condition: service_healthy
+      connect:
+        condition: service_healthy
     networks:
       - doan_nyc_network
 
@@ -230,7 +252,7 @@ services:
       - |
         FLINK_PROPERTIES=
         jobmanager.rpc.address: flink-jobmanager
-        parallelism.default: 8
+        parallelism.default: 1
     volumes:
       - ./assets/jars:/opt/flink/usrlib
     networks:
@@ -248,7 +270,7 @@ services:
       - |
         FLINK_PROPERTIES=
         jobmanager.rpc.address: flink-jobmanager
-        taskmanager.numberOfTaskSlots: 2
+        taskmanager.numberOfTaskSlots: 4
         taskmanager.memory.flink.size: 2g
         taskmanager.memory.process.size: 3g
     networks:
@@ -263,6 +285,8 @@ services:
     environment:
       FLINK_JOB_WAIT_FOR_COMPLETION: "false"
     depends_on:
+      kafka-clean-topic-init:
+        condition: service_completed_successfully
       flink-jobmanager:
         condition: service_started
       flink-taskmanager:

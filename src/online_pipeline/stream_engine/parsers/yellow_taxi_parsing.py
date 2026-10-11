@@ -18,7 +18,7 @@ CREATE TABLE raw_yellow_taxi (
                 `set` BOOLEAN
             ),
             vendorid ROW(
-                `value` INT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
@@ -38,7 +38,7 @@ CREATE TABLE raw_yellow_taxi (
                 `set` BOOLEAN
             ),
             trip_distance ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
@@ -53,67 +53,67 @@ CREATE TABLE raw_yellow_taxi (
                 `set` BOOLEAN
             ),
             pulocationid ROW(
-                `value` INT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             dolocationid ROW(
-                `value` INT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             payment_type ROW(
-                `value` INT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             fare_amount ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             extra ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             mta_tax ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             tip_amount ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             tolls_amount ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             improvement_surcharge ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             total_amount ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             congestion_surcharge ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             airport_fee ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             ),
             cbd_congestion_fee ROW(
-                `value` FLOAT,
+                `value` STRING,
                 deletion_ts BOOLEAN,
                 `set` BOOLEAN
             )
@@ -126,8 +126,8 @@ CREATE TABLE raw_yellow_taxi (
     'connector' = 'kafka',
     'topic' = 'raw.default.yellow_taxi',
     'properties.bootstrap.servers' = 'broker:29092',
-    'properties.group.id' = 'parser-consumer-2-group',
-    'scan.startup.mode' = 'latest-offset',
+    'properties.group.id' = 'preprocess-yellow-taxi',
+    'scan.startup.mode' = 'earliest-offset',
     'format' = 'json',
     'scan.watermark.idle-timeout'='5second'
 )
@@ -142,24 +142,24 @@ def parse_data(t_env: TableEnvironment) -> Table:
 
     table = table.select(
         col('payload').get('after').get('id').get("value").alias('id'),
-        col('payload').get('after').get('vendorid').get("value").alias('vendorid'),
+        col('payload').get('after').get('vendorid').get("value").cast(DataTypes.INT()).alias('vendorid'),
         col('payload').get('after').get('passenger_count').get("value").cast(DataTypes.INT()).alias('passenger_count'),
-        col('payload').get('after').get('trip_distance').get("value").alias('trip_distance'),
+        col('payload').get('after').get('trip_distance').get("value").cast(DataTypes.DOUBLE()).alias('trip_distance'),
         col('payload').get('after').get('ratecodeid').get("value").cast(DataTypes.INT()).alias('ratecodeid'),
         col('payload').get('after').get('store_and_fwd_flag').get("value").alias('store_and_fwd_flag'),
-        col('payload').get('after').get('pulocationid').get("value").alias('pulocationid'),
-        col('payload').get('after').get('dolocationid').get("value").alias('dolocationid'),
-        col('payload').get('after').get('payment_type').get("value").alias('payment_type'),
-        col('payload').get('after').get('fare_amount').get("value").alias('fare_amount'),
-        col('payload').get('after').get('extra').get("value").alias('extra'),
-        col('payload').get('after').get('mta_tax').get("value").alias('mta_tax'),
-        col('payload').get('after').get('tip_amount').get("value").alias('tip_amount'),
-        col('payload').get('after').get('tolls_amount').get("value").alias('tolls_amount'),
-        col('payload').get('after').get('improvement_surcharge').get("value").alias('improvement_surcharge'),
-        col('payload').get('after').get('total_amount').get("value").alias('total_amount'),
-        col('payload').get('after').get('congestion_surcharge').get("value").alias('congestion_surcharge'),
-        col('payload').get('after').get('cbd_congestion_fee').get("value").alias('cbd_congestion_fee'),
-        col('payload').get('after').get('airport_fee').get("value").alias('airport_fee'),
+        col('payload').get('after').get('pulocationid').get("value").cast(DataTypes.INT()).alias('pulocationid'),
+        col('payload').get('after').get('dolocationid').get("value").cast(DataTypes.INT()).alias('dolocationid'),
+        col('payload').get('after').get('payment_type').get("value").cast(DataTypes.INT()).alias('payment_type'),
+        col('payload').get('after').get('fare_amount').get("value").cast(DataTypes.DOUBLE()).alias('fare_amount'),
+        col('payload').get('after').get('extra').get("value").cast(DataTypes.DOUBLE()).alias('extra'),
+        col('payload').get('after').get('mta_tax').get("value").cast(DataTypes.DOUBLE()).alias('mta_tax'),
+        col('payload').get('after').get('tip_amount').get("value").cast(DataTypes.DOUBLE()).alias('tip_amount'),
+        col('payload').get('after').get('tolls_amount').get("value").cast(DataTypes.DOUBLE()).alias('tolls_amount'),
+        col('payload').get('after').get('improvement_surcharge').get("value").cast(DataTypes.DOUBLE()).alias('improvement_surcharge'),
+        col('payload').get('after').get('total_amount').get("value").cast(DataTypes.DOUBLE()).alias('total_amount'),
+        col('payload').get('after').get('congestion_surcharge').get("value").cast(DataTypes.DOUBLE()).alias('congestion_surcharge'),
+        col('payload').get('after').get('cbd_congestion_fee').get("value").cast(DataTypes.DOUBLE()).alias('cbd_congestion_fee'),
+        col('payload').get('after').get('airport_fee').get("value").cast(DataTypes.DOUBLE()).alias('airport_fee'),
         col('pickup_datetime'),
         col('dropoff_datetime')
     )

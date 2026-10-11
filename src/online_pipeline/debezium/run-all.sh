@@ -24,7 +24,7 @@ fi
 
 echo "➡️ Register Sink connector"
 if curl --fail --silent http://connect:8083/connectors/online-feature-sink >/dev/null; then
-    echo "Connector online-feature-sink already exists; skipping"
+    /app/run-kafka-connect.sh update_connector online-feature-sink /app/postgresql_sink.json
 else
     /app/run-kafka-connect.sh register_connector /app/postgresql_sink.json
 fi

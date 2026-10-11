@@ -3,9 +3,15 @@
   "config": {
       "name": "online-feature-sink",
       "connector.class": "io.confluent.connect.jdbc.JdbcSinkConnector",
-      "connection.url": "jdbc:postgresql://datamart_db:5432/datamart",
+      "connection.url": "jdbc:postgresql://datamart_db:5434/datamart",
       "connection.user": "datamart_user",
       "connection.password": "datamart_password",
-      "topics": "online-feature"
+      "topics": "online-feature",
+      "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "key.converter.schemas.enable": "false",
+      "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "value.converter.schemas.enable": "true",
+      "auto.create": "true",
+      "table.name.format": "online_feature"
   }
 }

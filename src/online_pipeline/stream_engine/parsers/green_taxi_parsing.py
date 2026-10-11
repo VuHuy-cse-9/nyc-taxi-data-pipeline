@@ -39,8 +39,8 @@ CREATE TABLE raw_green_taxi (
     'connector' = 'kafka',
     'topic' = 'raw.public.green_taxi',
     'properties.bootstrap.servers' = 'broker:29092',
-    'properties.group.id' = 'flink-consumer-group',
-    'scan.startup.mode' = 'latest-offset',
+    'properties.group.id' = 'preprocess-green-taxi',
+    'scan.startup.mode' = 'earliest-offset',
     'scan.watermark.idle-timeout'='5second',
     'format' = 'debezium-avro-confluent',
     'debezium-avro-confluent.url' = 'http://schema-registry:8081'

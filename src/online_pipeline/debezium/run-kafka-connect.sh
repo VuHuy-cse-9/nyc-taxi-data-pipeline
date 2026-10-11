@@ -29,6 +29,19 @@ case $cmd in
             curl --fail-with-body -i -X POST -H "Accept:application/json" -H 'Content-Type: application/json' http://connect:8083/connectors -d @$2
         fi
         ;;
+    update_connector)
+        if [[ -z "$2" || -z "$3" ]]; then
+            echo "Missing connector name or config path"
+            usage
+            exit 1
+        else
+            echo "Updating connector $2 from $3"
+            config_file=$(mktemp)
+            trap 'rm -f "$config_file"' EXIT
+            jq -c '.config' "$3" > "$config_file"
+            curl --fail-with-body -i -X PUT -H "Accept:application/json" -H 'Content-Type: application/json' "http://connect:8083/connectors/$2/config" -d "@$config_file"
+        fi
+        ;;
     remove_connector)
         if [[ -z "$2" ]]; then
             echo "Missing connector name"
