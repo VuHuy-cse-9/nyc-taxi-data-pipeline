@@ -1,12 +1,12 @@
 import os
-import requests
-from requests.exceptions import HTTPError
-from minio.error import S3Error
 
-from database.minio_client import create_minio_client, upload_file_to_minio
-from configs.config import settings
+import requests
 from commons.constants import NYC_TAXI_BASE_URL, SOURCE2MINIO_FOLDER
 from commons.logging import logger
+from configs.config import settings
+from database.minio_client import create_minio_client, upload_file_to_minio
+from minio.error import S3Error
+from requests.exceptions import HTTPError
 
 CHUNK_SIZE = 8 * 1024 * 1024  # 8 MB
 TIMEOUT = (10, 300)  # connect, read
@@ -101,7 +101,7 @@ def main():
         if http_err.response.status_code in [404, 403]:
             logger.warning(f"File not found at URL: {url}")
             return
-        raise http_err
+        raise
     finally:
         if os.path.exists(filename):
             os.remove(filename)

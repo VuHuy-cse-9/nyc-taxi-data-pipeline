@@ -41,12 +41,12 @@ with DAG(
         "DATASOURCE_TO_DOWNLOAD": "green",
         "INGESTION_YEAR": YEAR,
         "INGESTION_MONTH": MONTH,
-        "MINIO_ENDPOINT": "minio:9000",
-        "MINIO_ACCESS_KEY": "minio_access_key",
-        "MINIO_SECRET_KEY": "minio_secret_key",
-        "DATAMART_ENDPOINT": "datamart_db",
-        "DATAMART_PORT": "5434",
-        "SPARK_MASTER": "spark://spark-master:7077",
+        "MINIO_ENDPOINT": "{{ var.value.MINIO_ENDPOINT }}",
+        "MINIO_ACCESS_KEY": "{{ var.value.MINIO_ACCESS_KEY }}",
+        "MINIO_SECRET_KEY": "{{ var.value.MINIO_SECRET_KEY }}",
+        "DATAMART_ENDPOINT": "{{ var.value.DATAMART_ENDPOINT }}",
+        "DATAMART_PORT": "{{ var.value.DATAMART_PORT }}",
+        "SPARK_MASTER": "{{ var.value.SPARK_MASTER }}",
     }
 
     # check url job

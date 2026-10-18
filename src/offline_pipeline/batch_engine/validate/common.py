@@ -1,9 +1,8 @@
-from pyspark.sql import DataFrame, SparkSession
 import pyspark.sql.functions as F
-
 from commons.logging import logger
 from configs.config import settings
 from configs.spark import create_spark_session
+from pyspark.sql import DataFrame, SparkSession
 
 
 def ingest_preprocessed_data(
@@ -64,9 +63,9 @@ def run_validation_job(dataset: str, require_passenger_count: bool = True) -> No
         df = ingest_preprocessed_data(
             spark, dataset, settings.ingestion_month, settings.ingestion_year
         )
-        validated = validate_and_deduplicate(df, require_passenger_count)
+        validated_df = validate_and_deduplicate(df, require_passenger_count)
         write_validated_parquet(
-            validated,
+            validated_df,
             dataset,
             settings.ingestion_month,
             settings.ingestion_year,

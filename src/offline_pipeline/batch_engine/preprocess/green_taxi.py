@@ -1,14 +1,16 @@
-from pyspark.sql import DataFrame
 import pyspark.sql.functions as F
-from schemas.models import TripType, TaxiType
-from preprocess.common import (
-    transform_ts_to_asia_timezone, 
-    ensure_boolean_type, 
-    process_payment_type,
-    ingest_data, write_preprocessed_data
-)
-from configs.spark import create_spark_session
 from configs.config import settings
+from configs.spark import create_spark_session
+from preprocess.common import (
+    ensure_boolean_type,
+    ingest_data,
+    process_payment_type,
+    transform_ts_to_asia_timezone,
+    write_preprocessed_data,
+)
+from pyspark.sql import DataFrame
+from schemas.models import TaxiType, TripType
+
 
 def process_trip_type(column_name: str):
     return F.when(
@@ -112,7 +114,6 @@ def main():
 
     spark.stop()
 
-    return
 
 if __name__ == "__main__":
     main()

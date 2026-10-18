@@ -1,10 +1,15 @@
-import os
 import glob
-from dotenv import load_dotenv
-from database.minio_client import create_minio_client, create_bucket_if_not_exists, upload_file_to_minio
+import os
 from threading import Thread
-from configs.config import settings
+
 from commons.logging import logger
+from configs.config import settings
+from database.minio_client import (
+    create_bucket_if_not_exists,
+    create_minio_client,
+    upload_file_to_minio,
+)
+from dotenv import load_dotenv
 
 load_dotenv()
     
@@ -48,7 +53,6 @@ def main():
     for thread in threads:
         thread.join()
     logger.info("All files uploaded successfully.")
-    return
 
 if __name__ == "__main__":
     main()

@@ -6,4 +6,5 @@ artifacts
 assets/volumes
 assets/jars/
 src/offline_pipeline/orchestrator/logs
+src/offline_pipeline/orchestrator/config/variables.json
 assets/jars/spark/bundle-2.32.24.jar

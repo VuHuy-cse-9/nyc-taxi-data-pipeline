@@ -1,6 +1,7 @@
-from pyspark.sql import DataFrame
 import pyspark.sql.functions as F
+from pyspark.sql import DataFrame
 from schemas.models import TaxiType
+
 
 def preprocess(df: DataFrame)->DataFrame:
     df = df.withColumn(
