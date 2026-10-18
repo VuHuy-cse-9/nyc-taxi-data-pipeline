@@ -1,5 +1,5 @@
 .git
 datasets
 assets/volumes
-src/offline_pipeline/airflow/logs
+src/offline_pipeline/orchestrator/logs
 **/__pycache__

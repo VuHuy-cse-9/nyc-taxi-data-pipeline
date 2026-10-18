@@ -367,7 +367,7 @@ Airflow is an orchestration platform that is widely used in the industry. In our
 
 🛠️ **Configuration**
 
-I currently use Airflow version 3.1.7, the recently up-to-date version of Airflow. By default, Airflow binds three volumes to local host. We only need to care about volume dag binding at `src/offline_pipeline/airflow/dags` folder. This is the place where I put all dags code.
+I currently use Airflow version 3.1.7, the recently up-to-date version of Airflow. By default, Airflow binds three volumes to local host. We only need to care about volume dag binding at `src/offline_pipeline/orchestrator/dags` folder. This is the place where I put all dags code.
 
 If you run Airflow successfully, you could access Airflow at [`localhost:8085`](http://localhost:8085) . The login information is `airflow` for both username and password.
 

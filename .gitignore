@@ -5,5 +5,5 @@ datasets
 artifacts
 assets/volumes
 assets/jars/
-src/offline_pipeline/airflow/logs
+src/offline_pipeline/orchestrator/logs
 assets/jars/spark/bundle-2.32.24.jar

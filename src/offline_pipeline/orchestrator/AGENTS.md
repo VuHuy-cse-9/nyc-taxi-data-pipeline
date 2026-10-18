@@ -2,7 +2,7 @@
 
 ## Module Purpose and Layout
 
-`src/offline_pipeline/airflow/` orchestrates monthly batch processing for Green, Yellow, and FHVHV taxi data. DAG definitions live in `dags/`; shared runtime configuration is in `config/airflow.cfg`. Each taxi DAG follows the same sequence: verify the source URL, ingest to MinIO, preprocess and validate data to MinIO, then run the dashboard aggregation after both validation and dashboard partition creation. Keep the three DAGs structurally consistent.
+`src/offline_pipeline/orchestrator/` orchestrates monthly batch processing for Green, Yellow, and FHVHV taxi data. DAG definitions live in `dags/`; shared runtime configuration is in `config/airflow.cfg`. Each taxi DAG follows the same sequence: verify the source URL, ingest to MinIO, preprocess and validate data to MinIO, then run the dashboard aggregation after both validation and dashboard partition creation. Keep the three DAGs structurally consistent.
 
 ## Development Commands
 

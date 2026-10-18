@@ -1,9 +1,10 @@
 from datetime import datetime
+
+import requests
 from airflow import DAG
 from airflow.exceptions import AirflowSkipException
-from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.providers.common.compat.standard.operators import PythonOperator
-import requests
+from airflow.providers.docker.operators.docker import DockerOperator
 
 default_args = {
     "owner": "airflow",
