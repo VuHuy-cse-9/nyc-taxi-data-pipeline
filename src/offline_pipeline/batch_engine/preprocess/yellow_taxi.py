@@ -97,7 +97,7 @@ def preprocess(df: DataFrame)->DataFrame:
             F.col('dropoff_datetime').isNull() | F.col('pickup_datetime').isNull(),
             F.lit(None)
         ).otherwise(
-            (F.unix_timestamp('dropoff_datetime') - F.unix_timestamp('pickup_datetime')) * 60
+            F.unix_timestamp('dropoff_datetime') - F.unix_timestamp('pickup_datetime')
         )
     )
 

@@ -17,6 +17,8 @@ def preprocess(df: DataFrame):
         'trip_time', 'trip_duration_seconds'
     ).withColumnRenamed(
         'base_passenger_fare', 'fare_amount'
+    ).withColumnRenamed(
+        'tips', 'tip_amount'
     )
 
     # Ensure datetime in Asia/Ho_Chi_Minh timezone

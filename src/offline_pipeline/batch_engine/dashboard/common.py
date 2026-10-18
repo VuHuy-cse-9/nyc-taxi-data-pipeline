@@ -20,9 +20,9 @@ def ingest_validated_data(
 
 
 def replace_dashboard_month(
-    df: DataFrame, report_month: date, taxi_type: str
+    df: DataFrame, report_month: date
 ) -> None:
-    """Replace one taxi/month slice, making sequential Airflow retries safe."""
+    """Replace a complete reporting month, making Airflow retries safe."""
     connection_string = (
         f"host={settings.datamart_endpoint} port={settings.datamart_port} "
         f"dbname={settings.datamart_db} user={settings.datamart_user} "
@@ -32,14 +32,14 @@ def replace_dashboard_month(
         with conn.cursor() as cur:
             cur.execute(
                 sql.SQL(
-                    "DELETE FROM {} WHERE report_month = %s AND taxi_type = %s"
+                    "DELETE FROM {} WHERE report_month = %s"
                 ).format(sql.Identifier("public", settings.dashboard_table)),
-                (report_month, taxi_type),
+                (report_month,),
             )
 
-    # An empty input still clears previous aggregates for this month and type.
+    # An empty input still clears previous aggregates for this report month.
     if df.isEmpty():
-        logger.info("No dashboard rows for %s %s", taxi_type, report_month)
+        logger.info("No dashboard rows for %s", report_month)
         return
 
     df.write.jdbc(

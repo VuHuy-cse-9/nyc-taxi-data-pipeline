@@ -2,7 +2,7 @@
 
 ## Module Purpose and Layout
 
-`src/offline_pipeline/orchestrator/` orchestrates monthly batch processing for Green, Yellow, and FHVHV taxi data. DAG definitions live in `dags/`; shared runtime configuration is in `config/airflow.cfg`. Each taxi DAG follows the same sequence: verify the source URL, ingest to MinIO, preprocess and validate data to MinIO, then run the dashboard aggregation after both validation and dashboard partition creation. Keep the three DAGs structurally consistent.
+`src/offline_pipeline/orchestrator/` orchestrates monthly batch processing for Green, Yellow, and FHVHV taxi data. DAG definitions live in `dags/`; shared runtime configuration is in `config/airflow.cfg`. Each taxi source DAG verifies the source URL, ingests to MinIO, preprocesses to Delta, and validates to silver Parquet. `team_a_dashboard_dag` waits for the matching monthly validation task in all three source DAGs, then aggregates the three silver datasets and writes dashboard metrics to PostgreSQL.
 
 ## Development Commands
 
@@ -18,7 +18,7 @@ The web UI is available at `http://localhost:8085`. Use `airflow dags list`, `ai
 
 ## DAG Conventions and Contracts
 
-Use four-space indentation, `snake_case` identifiers, and explicit task IDs ending in the taxi type and stage. Preserve the `@monthly` schedule, Airflow data-interval macros, and `catchup=True` unless the scheduling policy intentionally changes. DockerOperator tasks must use the `doan-batch_processor:latest` image, `doan_nyc_network`, and environment variables compatible with `src/offline_pipeline/batch_engine/configs/config.py`. Add new processing stages consistently to all taxi DAGs. The dashboard task must wait for both the validation task and dashboard partition setup.
+Use four-space indentation, `snake_case` identifiers, and explicit task IDs ending in the taxi type and stage. Preserve the `@monthly` schedule, matching data intervals across source and dashboard DAGs, and `catchup=True` unless the scheduling policy intentionally changes. DockerOperator tasks must use the `doan-batch_processor:latest` image, `doan_nyc_network`, and environment variables compatible with `src/offline_pipeline/batch_engine/configs/config.py`. Keep source stages consistent across the three taxi DAGs. The dashboard DAG must use one `ExternalTaskSensor` for each validation task and wait for all three sensors plus dashboard partition setup before aggregation.
 
 ## Validation and Changes
 

@@ -3,6 +3,7 @@ from commons.logging import logger
 from configs.config import settings
 from configs.spark import create_spark_session
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.types import DoubleType, IntegerType, LongType, TimestampType
 
 
 def ingest_preprocessed_data(
@@ -20,6 +21,9 @@ def validate_and_deduplicate(
     df: DataFrame, require_passenger_count: bool = True
 ) -> DataFrame:
     """Filter invalid trips and remove duplicate trip records."""
+    # Give downstream readers a consistent lowercase field naming convention.
+    df = df.toDF(*[column.lower() for column in df.columns])
+
     valid_trip = (
         F.col("pickup_datetime").isNotNull()
         & (F.col("trip_duration_seconds") > 100)
@@ -34,7 +38,7 @@ def validate_and_deduplicate(
             & (F.col("passenger_count") > 0)
         )
 
-    return df.filter(valid_trip).dropDuplicates(
+    validated_df = df.filter(valid_trip).dropDuplicates(
         [
             "pickup_datetime",
             "dropoff_datetime",
@@ -43,6 +47,25 @@ def validate_and_deduplicate(
             "dolocationid",
         ]
     )
+
+    # Keep the shared silver columns type-stable across all taxi sources so
+    # Hive/Trino can use one external-table schema for each dataset.
+    shared_column_types = {
+        "pickup_datetime": TimestampType(),
+        "dropoff_datetime": TimestampType(),
+        "trip_duration_seconds": LongType(),
+        "trip_miles": DoubleType(),
+        "fare_amount": DoubleType(),
+        "tip_amount": DoubleType(),
+        "pulocationid": IntegerType(),
+        "dolocationid": IntegerType(),
+    }
+    for column, data_type in shared_column_types.items():
+        validated_df = validated_df.withColumn(
+            column, F.col(column).cast(data_type)
+        )
+
+    return validated_df
 
 
 def write_validated_parquet(

@@ -43,8 +43,6 @@ with DAG(
         "MINIO_ENDPOINT": "{{ var.value.MINIO_ENDPOINT }}",
         "MINIO_ACCESS_KEY": "{{ var.value.MINIO_ACCESS_KEY }}",
         "MINIO_SECRET_KEY": "{{ var.value.MINIO_SECRET_KEY }}",
-        "DATAMART_ENDPOINT": "{{ var.value.DATAMART_ENDPOINT }}",
-        "DATAMART_PORT": "{{ var.value.DATAMART_PORT }}",
         "SPARK_MASTER": "{{ var.value.SPARK_MASTER }}",
     }
 
@@ -83,19 +81,6 @@ with DAG(
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Create the dashboard table and reporting-month partition.
-    run_create_dashboard_partition_job = DockerOperator(
-        task_id="run_create_dashboard_partition_yellow_taxi_job",
-        image="doan-batch_processor:latest",
-        container_name="create_dashboard_partition_yellow_taxi_container",
-        api_version="auto",
-        auto_remove="force",
-        command="uv run -m database.dashboard_client",
-        environment=common_env,
-        docker_url="unix://var/run/docker.sock",  # adjust if remote
-        network_mode="doan_nyc_network",  # change if using custom network
-    )
-
     # Validate and write Parquet back to MinIO.
     run_validate_batch_processor = DockerOperator(
         task_id="run_validate_yellow_taxi_job",
@@ -109,20 +94,6 @@ with DAG(
         network_mode="doan_nyc_network",  # change if using custom network
     )
 
-    # Aggregate validated trips into the team dashboard mart.
-    run_dashboard_batch_processor = DockerOperator(
-        task_id="run_dashboard_yellow_taxi_job",
-        image="doan-batch_processor:latest",
-        api_version="auto",
-        auto_remove="force",
-        command="uv run -m dashboard.dashboard",
-        environment=common_env,
-        docker_url="unix://var/run/docker.sock",
-        network_mode="doan_nyc_network",
-    )
-
     run_check_url_job >> run_ingestion_batch_processor
-    run_ingestion_batch_processor >> [run_preprocess_batch_processor, run_create_dashboard_partition_job]
+    run_ingestion_batch_processor >> run_preprocess_batch_processor
     run_preprocess_batch_processor >> run_validate_batch_processor
-    run_validate_batch_processor >> run_dashboard_batch_processor
-    run_create_dashboard_partition_job >> run_dashboard_batch_processor

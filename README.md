@@ -434,7 +434,9 @@ Figure: NYC taxi dataset for each taxi types in 2025
 
 🚞 **Pipeline’s tasks**
 
-For each pipeline, I create 6 tasks:
+Each source DAG writes one taxi type to silver. A separate dashboard DAG waits for the matching monthly validation task from all three source DAGs, then reads all three silver datasets and writes one set of business metrics to the dashboard table.
+
+Each taxi source DAG has these tasks:
 
 | **Task name** | **Description** | **Operator** |
 | --- | --- | --- |
@@ -442,17 +444,50 @@ For each pipeline, I create 6 tasks:
 | run_ingestion_X | Check parquet have already exist in data lake. If not, download data from website, and upload it to data lake. | DockerOperator |
 | run_preprocess_X | Normalize source fields and write a monthly Delta dataset to MinIO. | DockerOperator |
 | run_validate_X | Filter invalid trips, remove duplicates, and write validated Parquet to MinIO. | DockerOperator |
-| run_create_dashboard_partition_X | Create the dashboard table and its reporting-month partition. | DockerOperator |
-| run_dashboard_X | Aggregate validated Parquet by month, taxi type, and pickup zone, then write the features to PostgreSQL. | DockerOperator |
+
+The dashboard DAG has one cross-DAG sensor per taxi source, a task to create the PostgreSQL reporting-month partition, and one Spark aggregation task. The source DAGs remain monthly; each sensor waits for the corresponding source DAG run with the same monthly data interval. Airflow's **Dag Dependencies** view shows these sensor links between the source DAGs and `team_a_dashboard_dag`.
 
 Preprocessed Delta datasets are stored under
 `nyc_taxi_dataset/preprocessed_<taxi_dataset>/<MM>_<YYYY>`. Validation writes
 Parquet under `nyc_taxi_dataset/validated_<taxi_dataset>/<MM>_<YYYY>.parquet`.
 Only the dashboard job writes feature rows to PostgreSQL. The
 `team_a_monitoring_dashboard` table has one row per report month, taxi type, and
-pickup zone, with total trips, fare revenue, average fare revenue per trip, and
-average trip miles. Fare revenue is the sum of `fare_amount`; for FHVHV this is
-the source `base_passenger_fare`, so tips and other charges are excluded.
+pickup zone, with six metrics: total trips, total base fare revenue, average
+base fare per trip, average trip miles, average trip duration in minutes, and
+total tip revenue. For FHVHV, base fare revenue uses `base_passenger_fare` and
+tip revenue uses `tips`; for Green and Yellow, the equivalent fields are
+`fare_amount` and `tip_amount`.
+
+#### Superset Dashboard
+
+The development Compose stack includes Apache Superset at
+`http://localhost:8089`. It connects to `datamart_db` and Trino over the shared
+Compose network. The `Trino Query Engine` connection is available in SQL Lab;
+select a catalog and schema to query Trino-backed data. Superset reads
+`public.team_a_monitoring_dashboard`. Superset's own metadata is stored in a
+separate PostgreSQL service and volume.
+
+The provisioned **NYC Taxi Monthly Operations** dashboard includes trip,
+revenue, weighted average fare, weighted average miles, weighted average
+duration, and tip revenue KPI cards; monthly and taxi-type summaries; and top
+pickup-zone charts. Use the dashboard's report-month and taxi-type filters.
+Pickup zones are shown by location ID because the aggregate table does not
+include zone names.
+
+To start Superset, copy
+`src/development/superset/.env.runtime.example` to
+`src/development/superset/.env.runtime`, set strong values for the Superset
+secret, admin password, and metadata database password, and use the same value
+for `SUPERSET_METADATA_DB_PASSWORD` and `POSTGRES_PASSWORD`. Then run:
+
+```bash
+docker compose -f docker-compose.development.yaml up -d --build trino superset
+```
+
+The local runtime environment file is ignored by Git. On this development
+checkout it has already been generated. The dashboard, dataset, database
+connection, and charts are provisioned idempotently when the Superset service
+starts.
 
 
 #### 🌿 Feature Store
