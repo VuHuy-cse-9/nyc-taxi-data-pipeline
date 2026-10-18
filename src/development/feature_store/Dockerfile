@@ -1,25 +1,17 @@
-FROM python:3.9-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy pyproject.toml and install dependencies
-COPY pyproject.toml /app/
-COPY README.md /app/README.md
-RUN pip install --no-cache-dir -e ".[feast]" fastapi uvicorn
-
-# Copy feature_store directory
-COPY src/development/feature_store/ /app/feature_store/
-ENV PYTHONPATH=/app/feature_store
-
-WORKDIR /app
-
-# Expose port 8000
+RUN pip install --no-cache-dir \
+    "feast[postgres,redis]>=0.47.0" \
+    "fastapi>=0.115" "uvicorn[standard]>=0.30" \
+    "pandas>=2.2" "psycopg[binary]>=3.2" \
+    "scikit-learn>=1.4" "joblib>=1.3"
+COPY src/development/feature_store/feature_repo/ /app/feature_repo/
+COPY src/development/feature_store/app.py /app/app.py
+COPY src/development/feature_store/scripts/ /app/scripts/
+COPY src/development/feature_store/models/ /app/models/
+ENV PYTHONPATH=/app FEAST_REPO_PATH=/app/feature_repo
 EXPOSE 8000
-
-# Run the FastAPI app
-CMD ["uvicorn", "feature_store.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]

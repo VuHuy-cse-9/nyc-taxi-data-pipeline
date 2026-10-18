@@ -1,9 +1,6 @@
-from entities import pickup_zone
-from feature_views import green_taxi_features, yellow_taxi_features, fhvhv_features
+from entities import pickup_zone, taxi_type
+from feature_views import taxi_demand_forecast_service, taxi_zone_window_features
 
-entities = [pickup_zone]
-feature_views = [
-    green_taxi_features,
-    yellow_taxi_features,
-    fhvhv_features,
-]
+entities = [pickup_zone, taxi_type]
+feature_views = [taxi_zone_window_features]
+feature_services = [taxi_demand_forecast_service]

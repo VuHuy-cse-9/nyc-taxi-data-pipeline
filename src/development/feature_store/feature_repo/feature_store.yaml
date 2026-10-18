@@ -17,4 +17,4 @@ offline_store:
 online_store:
   type: redis
   connection_string: ${FEAST_ONLINE_STORE}
-  key_ttl_seconds: 86400   # optional (1 day)
+  key_ttl_seconds: 31536000  # keep materialized historical features for one year

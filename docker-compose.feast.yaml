@@ -1,25 +1,68 @@
 networks:
   doan_nyc_network:
     external: true
+
+volumes:
+  feast_redis_data:
+
 services:
-  redis:
+  feast-redis:
     image: redis:7
-    container_name: redis
+    container_name: feast-redis
     ports:
-      - '6379:6379'
+      - "6380:6379"
+    volumes:
+      - feast_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     networks:
       - doan_nyc_network
 
-
-  feast-backend:
-    image: feast-backend:latest
+  feast-init:
     build:
       context: .
       dockerfile: src/development/feature_store/Dockerfile
+    image: feast-backend:latest
+    command: ["python", "/app/scripts/initialize.py"]
+    environment: &feast_environment
+      FEAST_REPO_PATH: /app/feature_repo
+      FEAST_REGISTRY_URL: postgresql://${DATAMART_USER}:${DATAMART_PASSWORD}@datamart_db:5434/${DATAMART_DB}
+      DATAMART_ENDPOINT: datamart_db
+      DATAMART_PORT: "5434"
+      DATAMART_DB: ${DATAMART_DB}
+      DATAMART_USER: ${DATAMART_USER}
+      DATAMART_PASSWORD: ${DATAMART_PASSWORD}
+      FEAST_ONLINE_STORE: feast-redis:6379
+    depends_on:
+      feast-redis:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - doan_nyc_network
+
+  feast-materializer:
+    image: feast-backend:latest
+    command: ["python", "/app/scripts/materialize_loop.py"]
+    environment: *feast_environment
+    depends_on:
+      feast-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks:
+      - doan_nyc_network
+
+  feast-backend:
+    image: feast-backend:latest
     container_name: feast-backend
     ports:
-      - '8999:8000'
+      - "8999:8000"
+    environment: *feast_environment
     depends_on:
-      - redis
+      feast-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
     networks:
       - doan_nyc_network

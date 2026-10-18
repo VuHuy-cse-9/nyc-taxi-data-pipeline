@@ -31,8 +31,13 @@ spark = [
 ]
 
 feast = [
-    "feast[redis]>=0.47.0",
-    "sqlalchemy>=2.0"
+    "feast[postgres,redis]>=0.47.0",
+    "sqlalchemy>=2.0",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "scikit-learn>=1.4",
+    "joblib>=1.3",
+    "psycopg[binary]>=3.2"
 ]
 
 flink = [

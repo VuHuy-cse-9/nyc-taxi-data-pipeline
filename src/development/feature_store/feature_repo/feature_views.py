@@ -1,42 +1,31 @@
-from feast import FeatureView, Field
-from feast.types import Float32, Int64
+from feast import FeatureService, FeatureView, Field
+from feast.types import Float64, Int32, Int64
 from datetime import timedelta
 
-from entities import pickup_zone
-from data_sources import green_taxi_source, yellow_taxi_source, fhvhv_source
+from entities import pickup_zone, taxi_type
+from data_sources import taxi_zone_window_source
 
-green_taxi_features = FeatureView(
-    name="green_taxi_features",
-    entities=[pickup_zone],
+taxi_zone_window_features = FeatureView(
+    name="taxi_zone_window_features",
+    entities=[pickup_zone, taxi_type],
     ttl=timedelta(days=365),
     schema=[
-        Field(name="trip_miles", dtype=Float32),
-        Field(name="passenger_count", dtype=Int64),
-        Field(name="fare_amount", dtype=Float32),
+        Field(name="feature_timestamp_ms", dtype=Int64),
+        Field(name="demand_per_zone", dtype=Int64),
+        Field(name="fleet_composition_per_zone", dtype=Int64),
+        Field(name="netflow_in", dtype=Int32),
+        Field(name="netflow_out", dtype=Int32),
+        Field(name="trip_avg_speed_mph", dtype=Float64),
+        Field(name="trip_min_speed_mph", dtype=Float64),
+        Field(name="trip_max_speed_mph", dtype=Float64),
+        Field(name="trip_stddev_speed_mph", dtype=Float64),
+        Field(name="trip_percentile_25_speed_mph", dtype=Float64),
+        Field(name="trip_percentile_75_speed_mph", dtype=Float64),
+        Field(name="trip_median_speed_mph", dtype=Float64),
     ],
-    source=green_taxi_source,
+    source=taxi_zone_window_source,
 )
 
-yellow_taxi_features = FeatureView(
-    name="yellow_taxi_features",
-    entities=[pickup_zone],
-    ttl=timedelta(days=365),
-    schema=[
-        Field(name="trip_miles", dtype=Float32),
-        Field(name="passenger_count", dtype=Int64),
-        Field(name="fare_amount", dtype=Float32),
-    ],
-    source=yellow_taxi_source,
-)
-
-fhvhv_features = FeatureView(
-    name="fhvhv_features",
-    entities=[pickup_zone],
-    ttl=timedelta(days=365),
-    schema=[
-        Field(name="trip_miles", dtype=Float32),
-        Field(name="passenger_count", dtype=Int64),
-        Field(name="fare_amount", dtype=Float32),
-    ],
-    source=fhvhv_source,
+taxi_demand_forecast_service = FeatureService(
+    name="taxi_demand_forecast_service", features=[taxi_zone_window_features]
 )
