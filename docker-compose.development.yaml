@@ -58,6 +58,69 @@ services:
     networks:
       - doan_nyc_network
 
+  superset:
+    image: nyc-taxi-superset:6.0.0
+    build:
+      context: ./src/development/superset
+      dockerfile: Dockerfile
+    container_name: nyc_taxi_superset
+    env_file:
+      - ./src/development/superset/.env.runtime
+    environment:
+      SUPERSET_CONFIG_PATH: /app/pythonpath_docker/superset_config.py
+      PYTHONPATH: /app/pythonpath_docker
+      SUPERSET_METADATA_DB_HOST: superset_db
+      SUPERSET_METADATA_DB_PORT: "5432"
+      SUPERSET_METADATA_DB_NAME: superset
+      SUPERSET_METADATA_DB_USER: superset
+      DATAMART_HOST: datamart_db
+      DATAMART_PORT: "5434"
+      DATAMART_DB: "${DATAMART_DB:?DATAMART_DB must be set}"
+      DATAMART_USER: "${DATAMART_USER:?DATAMART_USER must be set}"
+      DATAMART_PASSWORD: "${DATAMART_PASSWORD:?DATAMART_PASSWORD must be set}"
+    ports:
+      - "8089:8088"
+    volumes:
+      - ./src/development/superset/superset_config.py:/app/pythonpath_docker/superset_config.py:ro
+      - ./src/development/superset/bootstrap_superset.sh:/app/docker/bootstrap_superset.sh:ro
+      - ./src/development/superset/provision_dashboard.py:/app/pythonpath_docker/provision_dashboard.py:ro
+    command: ["/bin/sh", "/app/docker/bootstrap_superset.sh"]
+    depends_on:
+      superset_db:
+        condition: service_healthy
+    networks:
+      - doan_nyc_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:8088/health >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+
+  superset_db:
+    image: postgres:16
+    container_name: nyc_taxi_superset_db
+    env_file:
+      - ./src/development/superset/.env.runtime
+    environment:
+      POSTGRES_DB: superset
+      POSTGRES_USER: superset
+    volumes:
+      - superset-db:/var/lib/postgresql/data
+    networks:
+      - doan_nyc_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U superset -d superset"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 networks:
   doan_nyc_network:
     external: true
+
+volumes:
+  superset-db:
