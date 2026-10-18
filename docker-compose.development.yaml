@@ -3,9 +3,16 @@ services:
     image: trinodb/trino:476
     ports:
       - "10000:8080"
+    environment:
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY must be set}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY:?MINIO_SECRET_KEY must be set}"
+      DATAMART_DB: "${DATAMART_DB:?DATAMART_DB must be set}"
+      DATAMART_USER: "${DATAMART_USER:?DATAMART_USER must be set}"
+      DATAMART_PASSWORD: "${DATAMART_PASSWORD:?DATAMART_PASSWORD must be set}"
     volumes:
       - ./src/development/trino/etc:/usr/lib/trino/etc:ro
       - ./src/development/trino/catalog:/etc/trino/catalog
+      - ./src/development/trino/sql:/etc/trino/sql:ro
     depends_on:
       - hive-metastore
     networks:

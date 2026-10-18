@@ -247,32 +247,26 @@ The Trino platform in this project contains three components (configured in `doc
 
 Trino uses Hive Metastore to store metadata about connected sources (for example, S3/Minio and PostgreSQL connection information). Hive Metastore itself persists metadata in Metastore DB.
 
-To provide S3-Minio connection information for Trino, the project defines `src/development/trino/catalog/dwh.properties` and mounts it into `/etc/trino/catalog` inside the Trino container.
+Trino has three catalogs for offline data: `dwh` reads preprocessed Delta tables, `silver` reads validated Parquet from MinIO through Hive Metastore, and `datamart` reads PostgreSQL. Their settings are in `src/development/trino/catalog/`. The Trino service receives MinIO and datamart connection values from the root `.env` through Compose; keep those credentials out of catalog files.
 
 Currently, Trino runs in standalone mode (single service acting as both coordinator/master and worker). In production, it is recommended to separate master/coordinator and worker nodes.
 
 You can verify Trino connectivity using a database client such as DBeaver.
 
-<!-- - TODO: Currently, I couldn’t visualize our parquet file via Trino. To visualize it, it seems that we need to write sql that define table schemas, path to parquet for Trino. Where script I have forgotten -->
-🚀 **Steps to load data from S3 into Trino**
+Validated files are plain Parquet, so register their shared schemas through Hive Metastore (the Delta Lake `dwh` catalog is for the preprocessed Delta datasets). Start the stack with `docker compose -f docker-compose.development.yaml up -d`, then run the included registration script:
 
-1. Exec into Trino container: `nyc-taxi-data-pipeline-trino-1`
-2. Start Trino CLI: `trino`
-3. Run the following SQL commands:
-```sql
--- CREATE SCHEMA --
-CREATE SCHEMA dwh.nyc_taxi
-WITH (location = 's3a://data-warehouse/nyc_taxi_dataset');
-
--- Register Green Taxi tables in the schema --
-CALL dwh.system.register_table(schema_name => 'nyc_taxi', table_name => 'green_taxi', table_location => 's3://data-warehouse/nyc_taxi_dataset/green_taxi/11_2025.parquet');
-
--- Register Yellow Taxi tables in the schema --
-CALL dwh.system.register_table(schema_name => 'nyc_taxi', table_name => 'yellow_taxi', table_location => 's3://data-warehouse/nyc_taxi_dataset/yellow_taxi/11_2025.parquet');
-
--- Register For-Hire Vehicle (FHV) Taxi tables in the schema --
-CALL dwh.system.register_table(schema_name => 'nyc_taxi', table_name => 'fhv_taxi', table_location => 's3://data-warehouse/nyc_taxi_dataset/for_hire_vehicle/11_2025.parquet');
+```bash
+docker compose -f docker-compose.development.yaml exec trino trino --file /etc/trino/sql/register_validated_tables.sql
 ```
+
+The script creates `silver.nyc_taxi.validated_green_taxi`, `validated_yellow_taxi`, and `validated_fhvhv`, pointing at the corresponding `validated_*` prefixes in the `data-warehouse` bucket. For example:
+
+```sql
+SELECT * FROM silver.nyc_taxi.validated_green_taxi LIMIT 10;
+SELECT * FROM datamart.public.team_a_monitoring_dashboard LIMIT 10;
+```
+
+The `silver` catalog scans monthly Parquet directories recursively. These tables expose the common dashboard columns; use Spark or the existing Delta catalog when you need additional source-specific fields. The PostgreSQL catalog can also list other datamart tables under `datamart.public`.
 ![run-command-create-schemas-and-table](assets/section3/image8.png)
 
 
