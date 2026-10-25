@@ -100,7 +100,10 @@ def main():
         if trino_database is None:
             trino_database = Database(database_name="Trino Query Engine")
         trino_database.sqlalchemy_uri = URL.create(
-            "trino", username="superset", host="trino", port=8080
+            "trino",
+            username=os.environ["TRINO_USERNAME"],
+            host=os.environ["TRINO_HOST"],
+            port=int(os.environ["TRINO_PORT"]),
         ).render_as_string(hide_password=False)
         trino_database.expose_in_sqllab = True
         trino_database.allow_run_async = False

@@ -85,6 +85,9 @@ services:
       DATAMART_DB: "${DATAMART_DB:?DATAMART_DB must be set}"
       DATAMART_USER: "${DATAMART_USER:?DATAMART_USER must be set}"
       DATAMART_PASSWORD: "${DATAMART_PASSWORD:?DATAMART_PASSWORD must be set}"
+      TRINO_HOST: "${TRINO_HOST:-trino}"
+      TRINO_PORT: "${TRINO_PORT:-8080}"
+      TRINO_USERNAME: "${TRINO_USERNAME:-superset}"
     ports:
       - "8089:8088"
     volumes:
