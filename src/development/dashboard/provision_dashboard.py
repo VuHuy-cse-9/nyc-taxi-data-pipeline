@@ -64,6 +64,7 @@ def get_or_create_database(database_model, database_name):
     )
     if database is None:
         database = database_model(database_name=database_name)
+        db.session.add(database)
     return database
 
 
@@ -94,7 +95,6 @@ def main():
         database.expose_in_sqllab = True
         database.allow_run_async = False
         database.allow_dml = False
-        db.session.add(database)
         db.session.commit()
 
         trino_database = get_or_create_database(Database, "Trino Query Engine")
@@ -107,7 +107,6 @@ def main():
         trino_database.expose_in_sqllab = True
         trino_database.allow_run_async = False
         trino_database.allow_dml = False
-        db.session.add(trino_database)
         db.session.commit()
 
         dataset = (

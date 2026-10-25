@@ -20,6 +20,7 @@ class GetOrCreateDatabaseTests(unittest.TestCase):
             database_name="NYC Taxi Datamart"
         )
         database_model.assert_not_called()
+        session.add.assert_not_called()
 
     @patch("provision_dashboard.db.session")
     def test_creates_database_record_when_missing(self, session):
@@ -39,6 +40,7 @@ class GetOrCreateDatabaseTests(unittest.TestCase):
         database_model.assert_called_once_with(
             database_name="Trino Query Engine"
         )
+        session.add.assert_called_once_with(new_database)
 
 
 if __name__ == "__main__":
