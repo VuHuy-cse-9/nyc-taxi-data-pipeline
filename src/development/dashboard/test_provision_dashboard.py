@@ -1,7 +1,12 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from provision_dashboard import get_or_create_database
+from provision_dashboard import (
+    build_chart_definitions,
+    build_dashboard_layout,
+    get_or_create_database,
+)
 
 
 class GetOrCreateDatabaseTests(unittest.TestCase):
@@ -41,6 +46,45 @@ class GetOrCreateDatabaseTests(unittest.TestCase):
             database_name="Trino Query Engine"
         )
         session.add.assert_called_once_with(new_database)
+
+
+class DashboardDefinitionTests(unittest.TestCase):
+    def test_builds_ten_charts_in_dashboard_order(self):
+        definitions = build_chart_definitions(dataset_id=42)
+
+        self.assertEqual(
+            [definition["title"] for definition in definitions],
+            [
+                "Total trips",
+                "Total fare revenue",
+                "Average fare per trip",
+                "Average trip miles",
+                "Average trip duration",
+                "Total tip revenue",
+                "Monthly trips and fare revenue",
+                "Trips by taxi type",
+                "Top pickup zones by trips",
+                "Top pickup zones by fare revenue",
+            ],
+        )
+        self.assertTrue(
+            all(
+                definition["params"]["datasource"] == "42__table"
+                for definition in definitions
+            )
+        )
+
+    def test_dashboard_layout_groups_charts_into_three_rows(self):
+        charts = [SimpleNamespace(id=chart_id) for chart_id in range(10)]
+
+        layout = build_dashboard_layout(charts)
+
+        row_ids = layout["GRID_ID"]["children"]
+        self.assertEqual(row_ids, ["ROW-1", "ROW-2", "ROW-3"])
+        self.assertEqual(
+            [len(layout[row_id]["children"]) for row_id in row_ids],
+            [6, 2, 2],
+        )
 
 
 if __name__ == "__main__":

@@ -68,16 +68,344 @@ def get_or_create_database(database_model, database_name):
     return database
 
 
+def chart_definition(dataset_id, title, viz_type, **params):
+    return {
+        "title": title,
+        "viz_type": viz_type,
+        "params": chart_params(dataset_id, viz_type, **params),
+    }
+
+
+def build_kpi_chart_definitions(dataset_id):
+    weighted_miles = metric(
+        "Average trip miles",
+        sql=(
+            "SUM(average_trip_miles * total_trips) / "
+            "NULLIF(SUM(CASE WHEN average_trip_miles IS NOT NULL "
+            "THEN total_trips ELSE 0 END), 0)"
+        ),
+    )
+    weighted_duration = metric(
+        "Average trip duration (minutes)",
+        sql=(
+            "SUM(average_trip_duration_minutes * total_trips) / "
+            "NULLIF(SUM(CASE WHEN average_trip_duration_minutes IS NOT NULL "
+            "THEN total_trips ELSE 0 END), 0)"
+        ),
+    )
+
+    return [
+        chart_definition(
+            dataset_id,
+            "Total trips",
+            "big_number_total",
+            metric=metric("Total trips", "BIGINT", "total_trips", "SUM"),
+            subheader="Across selected months and taxi types",
+            show_trend_line=False,
+        ),
+        chart_definition(
+            dataset_id,
+            "Total fare revenue",
+            "big_number_total",
+            metric=metric("Total fare revenue", "NUMERIC", "total_revenue", "SUM"),
+            subheader="Base fare revenue",
+            y_axis_format="$,.2f",
+        ),
+        chart_definition(
+            dataset_id,
+            "Average fare per trip",
+            "big_number_total",
+            metric=metric(
+                "Average fare per trip",
+                sql="SUM(total_revenue) / NULLIF(SUM(total_trips), 0)",
+            ),
+            subheader="Trip weighted",
+            y_axis_format="$,.2f",
+        ),
+        chart_definition(
+            dataset_id,
+            "Average trip miles",
+            "big_number_total",
+            metric=weighted_miles,
+            subheader="Trip weighted",
+            y_axis_format=",.2f",
+        ),
+        chart_definition(
+            dataset_id,
+            "Average trip duration",
+            "big_number_total",
+            metric=weighted_duration,
+            subheader="Trip weighted, minutes",
+            y_axis_format=",.2f",
+        ),
+        chart_definition(
+            dataset_id,
+            "Total tip revenue",
+            "big_number_total",
+            metric=metric(
+                "Total tip revenue", sql="COALESCE(SUM(total_tip_revenue), 0)"
+            ),
+            subheader="Null source tips display as zero",
+            y_axis_format="$,.2f",
+        ),
+    ]
+
+
+def build_summary_chart_definitions(dataset_id):
+    return [
+        chart_definition(
+            dataset_id,
+            "Monthly trips and fare revenue",
+            "echarts_timeseries_line",
+            metrics=[
+                metric("Total trips", "BIGINT", "total_trips", "SUM"),
+                metric("Total fare revenue", "NUMERIC", "total_revenue", "SUM"),
+            ],
+            groupby=["taxi_type"],
+            x_axis="report_month",
+            show_legend=True,
+            show_markers=True,
+            y_axis_format="SMART_NUMBER",
+        ),
+        chart_definition(
+            dataset_id,
+            "Trips by taxi type",
+            "echarts_bar",
+            metrics=[metric("Total trips", "BIGINT", "total_trips", "SUM")],
+            groupby=["taxi_type"],
+            orientation="horizontal",
+            show_legend=False,
+            y_axis_format="SMART_NUMBER",
+        ),
+    ]
+
+
+def build_pickup_zone_chart_definitions(dataset_id):
+    return [
+        chart_definition(
+            dataset_id,
+            "Top pickup zones by trips",
+            "echarts_bar",
+            metrics=[metric("Total trips", "BIGINT", "total_trips", "SUM")],
+            groupby=["pickup_location_id"],
+            orientation="horizontal",
+            order_desc=True,
+            order_by_cols=["Total trips"],
+            row_limit=15,
+            show_legend=False,
+            y_axis_format="SMART_NUMBER",
+        ),
+        chart_definition(
+            dataset_id,
+            "Top pickup zones by fare revenue",
+            "echarts_bar",
+            metrics=[metric("Total fare revenue", "NUMERIC", "total_revenue", "SUM")],
+            groupby=["pickup_location_id"],
+            orientation="horizontal",
+            order_desc=True,
+            order_by_cols=["Total fare revenue"],
+            row_limit=15,
+            show_legend=False,
+            y_axis_format="$,.2f",
+        ),
+    ]
+
+
+def build_chart_definitions(dataset_id):
+    return [
+        *build_kpi_chart_definitions(dataset_id),
+        *build_summary_chart_definitions(dataset_id),
+        *build_pickup_zone_chart_definitions(dataset_id),
+    ]
+
+
+def provision_chart(admin, dataset_id, definition):
+    from superset.charts.schemas import ChartDataQueryContextSchema
+    from superset.common.chart_data import ChartDataResultFormat, ChartDataResultType
+    from superset.common.query_context_factory import QueryContextFactory
+    from superset.models.slice import Slice
+
+    title = definition["title"]
+    viz_type = definition["viz_type"]
+    params = definition["params"]
+    chart = db.session.query(Slice).filter_by(slice_name=title).one_or_none()
+    if chart is None:
+        chart = Slice(
+            slice_name=title,
+            datasource_id=dataset_id,
+            datasource_type="table",
+            datasource_name=DATASET_NAME,
+            viz_type=viz_type,
+            created_by=admin,
+        )
+
+    chart.datasource_id = dataset_id
+    chart.datasource_type = "table"
+    chart.datasource_name = DATASET_NAME
+    chart.viz_type = viz_type
+    chart.params = json.dumps(params)
+
+    query_metrics = params.get("metrics") or [params.get("metric")]
+    query_metrics = [item for item in query_metrics if item]
+    query = {
+        "columns": params.get("groupby", []),
+        "metrics": query_metrics,
+        "filters": [],
+        "extras": {
+            "time_grain_sqla": params.get("time_grain_sqla"),
+            "having": "",
+            "where": "",
+        },
+        "row_limit": params.get("row_limit", 1000),
+        "time_range": params.get("time_range", "No filter"),
+        "is_timeseries": viz_type == "echarts_timeseries_line",
+    }
+    if query["is_timeseries"]:
+        query["granularity"] = "report_month"
+    if params.get("order_desc"):
+        query["order_desc"] = True
+
+    query_context = QueryContextFactory().create(
+        datasource={"id": dataset_id, "type": "table"},
+        queries=[query],
+        form_data=params,
+        result_type=ChartDataResultType.FULL,
+        result_format=ChartDataResultFormat.JSON,
+    )
+    serialized_context = ChartDataQueryContextSchema().dump(query_context)
+    for serialized_query in serialized_context["queries"]:
+        serialized_query.pop("datasource", None)
+
+    chart.query_context = json.dumps(serialized_context)
+    chart.created_by = admin
+    chart.last_saved_by = admin
+    db.session.add(chart)
+    db.session.flush()
+    return chart
+
+
+def build_dashboard_layout(charts):
+    chart_rows = [charts[:6], charts[6:8], charts[8:]]
+    position = {
+        "ROOT_ID": {
+            "type": "ROOT",
+            "id": "ROOT_ID",
+            "children": ["GRID_ID"],
+            "parents": [],
+        },
+        "GRID_ID": {
+            "type": "GRID",
+            "id": "GRID_ID",
+            "children": [],
+            "parents": ["ROOT_ID"],
+        },
+    }
+
+    for row_index, row_charts in enumerate(chart_rows, start=1):
+        row_id = f"ROW-{row_index}"
+        position["GRID_ID"]["children"].append(row_id)
+        position[row_id] = {
+            "type": "ROW",
+            "id": row_id,
+            "children": [],
+            "parents": ["ROOT_ID", "GRID_ID"],
+        }
+        for chart in row_charts:
+            component_id = f"CHART-{chart.id}"
+            position[row_id]["children"].append(component_id)
+            position[component_id] = {
+                "type": "CHART",
+                "id": component_id,
+                "children": [],
+                "parents": ["ROOT_ID", "GRID_ID", row_id],
+                "meta": {
+                    "chartId": chart.id,
+                    "width": max(2, 12 // len(row_charts)),
+                    "height": 50,
+                },
+            }
+    return position
+
+
+def build_native_filters(dataset, charts):
+    chart_ids = [chart.id for chart in charts]
+    shared_scope = {"rootPath": ["ROOT_ID"], "excluded": []}
+    empty_data_mask = {
+        "extraFormData": {},
+        "filterState": {},
+        "ownState": {},
+    }
+
+    return [
+        {
+            "id": "NATIVE_FILTER_REPORT_MONTH",
+            "controlValues": {
+                "defaultToFirstItem": False,
+                "enableEmptyFilter": False,
+                "inverseSelection": False,
+                "multiSelect": True,
+                "searchAllOptions": False,
+            },
+            "name": "Report month",
+            "filterType": "filter_select",
+            "targets": [
+                {
+                    "column": {"name": "report_month"},
+                    "datasetUuid": str(dataset.uuid),
+                }
+            ],
+            "defaultDataMask": empty_data_mask,
+            "cascadeParentIds": [],
+            "scope": shared_scope,
+            "type": "NATIVE_FILTER",
+            "description": "",
+            "chartsInScope": chart_ids,
+        },
+        {
+            "id": "NATIVE_FILTER_TAXI_TYPE",
+            "controlValues": {
+                "defaultToFirstItem": False,
+                "enableEmptyFilter": False,
+                "inverseSelection": False,
+                "multiSelect": True,
+                "searchAllOptions": True,
+            },
+            "name": "Taxi type",
+            "filterType": "filter_select",
+            "targets": [
+                {
+                    "column": {"name": "taxi_type"},
+                    "datasetUuid": str(dataset.uuid),
+                }
+            ],
+            "defaultDataMask": empty_data_mask,
+            "cascadeParentIds": [],
+            "scope": shared_scope,
+            "type": "NATIVE_FILTER",
+            "description": "",
+            "chartsInScope": chart_ids,
+        },
+    ]
+
+
+def build_dashboard_metadata(dataset, charts):
+    return {
+        "timed_refresh_immune_slices": [],
+        "expanded_slices": {},
+        "refresh_frequency": 0,
+        "default_filters": "{}",
+        "color_scheme": "supersetColors",
+        "label_colors": {},
+        "native_filter_configuration": build_native_filters(dataset, charts),
+    }
+
+
 def main():
     app = create_app()
     with app.app_context():
         from superset.connectors.sqla.models import SqlaTable
-        from superset.charts.schemas import ChartDataQueryContextSchema
-        from superset.common.chart_data import ChartDataResultFormat, ChartDataResultType
-        from superset.common.query_context_factory import QueryContextFactory
         from superset.models.core import Database
         from superset.models.dashboard import Dashboard
-        from superset.models.slice import Slice
 
         admin = ensure_admin(app)
 
@@ -131,259 +459,13 @@ def main():
         db.session.commit()
 
         dataset_id = dataset.id
-        definitions = [
-            (
-                "Total trips",
-                "big_number_total",
-                chart_params(
-                    dataset_id,
-                    "big_number_total",
-                    metric=metric("Total trips", "BIGINT", "total_trips", "SUM"),
-                    subheader="Across selected months and taxi types",
-                    show_trend_line=False,
-                ),
-            ),
-            (
-                "Total fare revenue",
-                "big_number_total",
-                chart_params(
-                    dataset_id,
-                    "big_number_total",
-                    metric=metric(
-                        "Total fare revenue", "NUMERIC", "total_revenue", "SUM"
-                    ),
-                    subheader="Base fare revenue",
-                    y_axis_format="$,.2f",
-                ),
-            ),
-            (
-                "Average fare per trip",
-                "big_number_total",
-                chart_params(
-                    dataset_id,
-                    "big_number_total",
-                    metric=metric(
-                        "Average fare per trip",
-                        sql="SUM(total_revenue) / NULLIF(SUM(total_trips), 0)",
-                    ),
-                    subheader="Trip weighted",
-                    y_axis_format="$,.2f",
-                ),
-            ),
-            (
-                "Average trip miles",
-                "big_number_total",
-                chart_params(
-                    dataset_id,
-                    "big_number_total",
-                    metric=metric(
-                        "Average trip miles",
-                        sql=(
-                            "SUM(average_trip_miles * total_trips) / "
-                            "NULLIF(SUM(CASE WHEN average_trip_miles IS NOT NULL "
-                            "THEN total_trips ELSE 0 END), 0)"
-                        ),
-                    ),
-                    subheader="Trip weighted",
-                    y_axis_format=",.2f",
-                ),
-            ),
-            (
-                "Average trip duration",
-                "big_number_total",
-                chart_params(
-                    dataset_id,
-                    "big_number_total",
-                    metric=metric(
-                        "Average trip duration (minutes)",
-                        sql=(
-                            "SUM(average_trip_duration_minutes * total_trips) / "
-                            "NULLIF(SUM(CASE WHEN average_trip_duration_minutes IS NOT NULL "
-                            "THEN total_trips ELSE 0 END), 0)"
-                        ),
-                    ),
-                    subheader="Trip weighted, minutes",
-                    y_axis_format=",.2f",
-                ),
-            ),
-            (
-                "Total tip revenue",
-                "big_number_total",
-                chart_params(
-                    dataset_id,
-                    "big_number_total",
-                    metric=metric(
-                        "Total tip revenue", sql="COALESCE(SUM(total_tip_revenue), 0)"
-                    ),
-                    subheader="Null source tips display as zero",
-                    y_axis_format="$,.2f",
-                ),
-            ),
-            (
-                "Monthly trips and fare revenue",
-                "echarts_timeseries_line",
-                chart_params(
-                    dataset_id,
-                    "echarts_timeseries_line",
-                    metrics=[
-                        metric("Total trips", "BIGINT", "total_trips", "SUM"),
-                        metric(
-                            "Total fare revenue", "NUMERIC", "total_revenue", "SUM"
-                        ),
-                    ],
-                    groupby=["taxi_type"],
-                    x_axis="report_month",
-                    show_legend=True,
-                    show_markers=True,
-                    y_axis_format="SMART_NUMBER",
-                ),
-            ),
-            (
-                "Trips by taxi type",
-                "echarts_bar",
-                chart_params(
-                    dataset_id,
-                    "echarts_bar",
-                    metrics=[metric("Total trips", "BIGINT", "total_trips", "SUM")],
-                    groupby=["taxi_type"],
-                    orientation="horizontal",
-                    show_legend=False,
-                    y_axis_format="SMART_NUMBER",
-                ),
-            ),
-            (
-                "Top pickup zones by trips",
-                "echarts_bar",
-                chart_params(
-                    dataset_id,
-                    "echarts_bar",
-                    metrics=[metric("Total trips", "BIGINT", "total_trips", "SUM")],
-                    groupby=["pickup_location_id"],
-                    orientation="horizontal",
-                    order_desc=True,
-                    order_by_cols=["Total trips"],
-                    row_limit=15,
-                    show_legend=False,
-                    y_axis_format="SMART_NUMBER",
-                ),
-            ),
-            (
-                "Top pickup zones by fare revenue",
-                "echarts_bar",
-                chart_params(
-                    dataset_id,
-                    "echarts_bar",
-                    metrics=[
-                        metric("Total fare revenue", "NUMERIC", "total_revenue", "SUM")
-                    ],
-                    groupby=["pickup_location_id"],
-                    orientation="horizontal",
-                    order_desc=True,
-                    order_by_cols=["Total fare revenue"],
-                    row_limit=15,
-                    show_legend=False,
-                    y_axis_format="$,.2f",
-                ),
-            ),
+        definitions = build_chart_definitions(dataset_id)
+        charts = [
+            provision_chart(admin, dataset_id, definition)
+            for definition in definitions
         ]
-
-        charts = []
-        for title, viz_type, params in definitions:
-            chart = (
-                db.session.query(Slice)
-                .filter_by(slice_name=title)
-                .one_or_none()
-            )
-            if chart is None:
-                chart = Slice(
-                    slice_name=title,
-                    datasource_id=dataset_id,
-                    datasource_type="table",
-                    datasource_name=DATASET_NAME,
-                    viz_type=viz_type,
-                    created_by=admin,
-                )
-            chart.datasource_id = dataset_id
-            chart.datasource_type = "table"
-            chart.datasource_name = DATASET_NAME
-            chart.viz_type = viz_type
-            chart.params = json.dumps(params)
-            query_metrics = params.get("metrics") or [params.get("metric")]
-            query_metrics = [item for item in query_metrics if item]
-            query = {
-                "columns": params.get("groupby", []),
-                "metrics": query_metrics,
-                "filters": [],
-                "extras": {
-                    "time_grain_sqla": params.get("time_grain_sqla"),
-                    "having": "",
-                    "where": "",
-                },
-                "row_limit": params.get("row_limit", 1000),
-                "time_range": params.get("time_range", "No filter"),
-                "is_timeseries": viz_type == "echarts_timeseries_line",
-            }
-            if viz_type == "echarts_timeseries_line":
-                query["granularity"] = "report_month"
-            if params.get("order_desc"):
-                query["order_desc"] = True
-            query_context = QueryContextFactory().create(
-                datasource={"id": dataset_id, "type": "table"},
-                queries=[query],
-                form_data=params,
-                result_type=ChartDataResultType.FULL,
-                result_format=ChartDataResultFormat.JSON,
-            )
-            serialized_context = ChartDataQueryContextSchema().dump(query_context)
-            for serialized_query in serialized_context["queries"]:
-                serialized_query.pop("datasource", None)
-            chart.query_context = json.dumps(serialized_context)
-            chart.created_by = admin
-            chart.last_saved_by = admin
-            db.session.add(chart)
-            db.session.flush()
-            charts.append(chart)
-
         db.session.commit()
-
-        chart_rows = [charts[:6], charts[6:8], charts[8:]]
-        position = {
-            "ROOT_ID": {
-                "type": "ROOT",
-                "id": "ROOT_ID",
-                "children": ["GRID_ID"],
-                "parents": [],
-            },
-            "GRID_ID": {
-                "type": "GRID",
-                "id": "GRID_ID",
-                "children": [],
-                "parents": ["ROOT_ID"],
-            },
-        }
-        for row_index, row_charts in enumerate(chart_rows, start=1):
-            row_id = f"ROW-{row_index}"
-            position["GRID_ID"]["children"].append(row_id)
-            position[row_id] = {
-                "type": "ROW",
-                "id": row_id,
-                "children": [],
-                "parents": ["ROOT_ID", "GRID_ID"],
-            }
-            for chart in row_charts:
-                component_id = f"CHART-{chart.id}"
-                position[row_id]["children"].append(component_id)
-                position[component_id] = {
-                    "type": "CHART",
-                    "id": component_id,
-                    "children": [],
-                    "parents": ["ROOT_ID", "GRID_ID", row_id],
-                    "meta": {
-                        "chartId": chart.id,
-                        "width": max(2, 12 // len(row_charts)),
-                        "height": 50,
-                    },
-                }
+        position = build_dashboard_layout(charts)
 
         dashboard = (
             db.session.query(Dashboard).filter_by(slug=DASHBOARD_SLUG).one_or_none()
@@ -397,72 +479,7 @@ def main():
         dashboard.dashboard_title = DASHBOARD_TITLE
         dashboard.position_json = json.dumps(position)
         dashboard.json_metadata = json.dumps(
-            {
-                "timed_refresh_immune_slices": [],
-                "expanded_slices": {},
-                "refresh_frequency": 0,
-                "default_filters": "{}",
-                "color_scheme": "supersetColors",
-                "label_colors": {},
-                "native_filter_configuration": [
-                    {
-                        "id": "NATIVE_FILTER_REPORT_MONTH",
-                        "controlValues": {
-                            "defaultToFirstItem": False,
-                            "enableEmptyFilter": False,
-                            "inverseSelection": False,
-                            "multiSelect": True,
-                            "searchAllOptions": False,
-                        },
-                        "name": "Report month",
-                        "filterType": "filter_select",
-                        "targets": [
-                            {
-                                "column": {"name": "report_month"},
-                                "datasetUuid": str(dataset.uuid),
-                            }
-                        ],
-                        "defaultDataMask": {
-                            "extraFormData": {},
-                            "filterState": {},
-                            "ownState": {},
-                        },
-                        "cascadeParentIds": [],
-                        "scope": {"rootPath": ["ROOT_ID"], "excluded": []},
-                        "type": "NATIVE_FILTER",
-                        "description": "",
-                        "chartsInScope": [chart.id for chart in charts],
-                    },
-                    {
-                        "id": "NATIVE_FILTER_TAXI_TYPE",
-                        "controlValues": {
-                            "defaultToFirstItem": False,
-                            "enableEmptyFilter": False,
-                            "inverseSelection": False,
-                            "multiSelect": True,
-                            "searchAllOptions": True,
-                        },
-                        "name": "Taxi type",
-                        "filterType": "filter_select",
-                        "targets": [
-                            {
-                                "column": {"name": "taxi_type"},
-                                "datasetUuid": str(dataset.uuid),
-                            }
-                        ],
-                        "defaultDataMask": {
-                            "extraFormData": {},
-                            "filterState": {},
-                            "ownState": {},
-                        },
-                        "cascadeParentIds": [],
-                        "scope": {"rootPath": ["ROOT_ID"], "excluded": []},
-                        "type": "NATIVE_FILTER",
-                        "description": "",
-                        "chartsInScope": [chart.id for chart in charts],
-                    },
-                ],
-            }
+            build_dashboard_metadata(dataset, charts)
         )
         dashboard.published = True
         dashboard.owners = [admin]
