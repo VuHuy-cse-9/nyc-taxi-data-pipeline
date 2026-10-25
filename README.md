@@ -475,13 +475,20 @@ Pickup zones are shown by location ID because the aggregate table does not
 include zone names.
 
 To start Superset, copy
-`src/development/superset/.env.runtime.example` to
-`src/development/superset/.env.runtime`, set strong values for the Superset
+`src/development/dashboard/.env.runtime.example` to
+`src/development/dashboard/.env.runtime`, set strong values for the Superset
 secret, admin password, and metadata database password, and use the same value
 for `SUPERSET_METADATA_DB_PASSWORD` and `POSTGRES_PASSWORD`. Then run:
 
 ```bash
 docker compose -f docker-compose.development.yaml up -d --build trino superset
+```
+
+To install Superset and its PostgreSQL and Trino connectors in a local Python
+3.10+ environment instead, use the optional dependency group:
+
+```bash
+uv sync --extra superset
 ```
 
 The local runtime environment file is ignored by Git. On this development

@@ -68,11 +68,11 @@ services:
   superset:
     image: nyc-taxi-superset:6.0.0
     build:
-      context: ./src/development/superset
+      context: ./src/development/dashboard
       dockerfile: Dockerfile
     container_name: nyc_taxi_superset
     env_file:
-      - ./src/development/superset/.env.runtime
+      - ./src/development/dashboard/.env.runtime
     environment:
       SUPERSET_CONFIG_PATH: /app/pythonpath_docker/superset_config.py
       PYTHONPATH: /app/pythonpath_docker
@@ -91,9 +91,9 @@ services:
     ports:
       - "8089:8088"
     volumes:
-      - ./src/development/superset/superset_config.py:/app/pythonpath_docker/superset_config.py:ro
-      - ./src/development/superset/bootstrap_superset.sh:/app/docker/bootstrap_superset.sh:ro
-      - ./src/development/superset/provision_dashboard.py:/app/pythonpath_docker/provision_dashboard.py:ro
+      - ./src/development/dashboard/superset_config.py:/app/pythonpath_docker/superset_config.py:ro
+      - ./src/development/dashboard/bootstrap_superset.sh:/app/docker/bootstrap_superset.sh:ro
+      - ./src/development/dashboard/provision_dashboard.py:/app/pythonpath_docker/provision_dashboard.py:ro
     command: ["/bin/sh", "/app/docker/bootstrap_superset.sh"]
     depends_on:
       superset_db:
@@ -112,7 +112,7 @@ services:
     image: postgres:16
     container_name: nyc_taxi_superset_db
     env_file:
-      - ./src/development/superset/.env.runtime
+      - ./src/development/dashboard/.env.runtime
     environment:
       POSTGRES_DB: superset
       POSTGRES_USER: superset

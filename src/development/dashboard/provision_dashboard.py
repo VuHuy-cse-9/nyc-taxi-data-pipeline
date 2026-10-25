@@ -56,6 +56,17 @@ def chart_params(dataset_id, viz_type, **kwargs):
     }
 
 
+def get_or_create_database(database_model, database_name):
+    database = (
+        db.session.query(database_model)
+        .filter_by(database_name=database_name)
+        .one_or_none()
+    )
+    if database is None:
+        database = database_model(database_name=database_name)
+    return database
+
+
 def main():
     app = create_app()
     with app.app_context():
@@ -78,13 +89,7 @@ def main():
             database=os.environ["DATAMART_DB"],
         ).render_as_string(hide_password=False)
 
-        database = (
-            db.session.query(Database)
-            .filter_by(database_name="NYC Taxi Datamart")
-            .one_or_none()
-        )
-        if database is None:
-            database = Database(database_name="NYC Taxi Datamart")
+        database = get_or_create_database(Database, "NYC Taxi Datamart")
         database.sqlalchemy_uri = uri
         database.expose_in_sqllab = True
         database.allow_run_async = False
@@ -92,13 +97,7 @@ def main():
         db.session.add(database)
         db.session.commit()
 
-        trino_database = (
-            db.session.query(Database)
-            .filter_by(database_name="Trino Query Engine")
-            .one_or_none()
-        )
-        if trino_database is None:
-            trino_database = Database(database_name="Trino Query Engine")
+        trino_database = get_or_create_database(Database, "Trino Query Engine")
         trino_database.sqlalchemy_uri = URL.create(
             "trino",
             username=os.environ["TRINO_USERNAME"],
