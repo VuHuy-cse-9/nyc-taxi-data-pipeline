@@ -1,7 +1,7 @@
 FROM alpine:3.20
 
 # Install curl and bash (optional but useful)
-RUN apk add --no-cache curl bash gettext-envsubst jq
+RUN apk add --no-cache curl bash jq python3
 
 WORKDIR /app
 

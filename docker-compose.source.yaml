@@ -10,9 +10,9 @@ services:
     ports:
       - "10001:5432"
     environment:
-      - POSTGRES_DB=default
-      - POSTGRES_USER=datasource1
-      - POSTGRES_PASSWORD=datasource1
+      - POSTGRES_DB=${DATASOURCE1_DB:?Set DATASOURCE1_DB in .env}
+      - POSTGRES_USER=${DATASOURCE1_USER:?Set DATASOURCE1_USER in .env}
+      - POSTGRES_PASSWORD=${DATASOURCE1_PASSWORD:?Set DATASOURCE1_PASSWORD in .env}
     networks:
       - doan_nyc_network
 
