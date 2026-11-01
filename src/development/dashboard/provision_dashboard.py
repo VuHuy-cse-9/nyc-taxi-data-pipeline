@@ -16,7 +16,7 @@ DASHBOARD_SLUG = "nyc-taxi-monthly-operations"
 DATASET_NAME = "team_a_monitoring_dashboard"
 ONLINE_TABLE_NAME = "online_feature"
 ONLINE_DATASET_NAME = "team_a_online_features_latest"
-ONLINE_REFRESH_SECONDS = 10
+ONLINE_REFRESH_SECONDS = 60
 ONLINE_FEATURE_SQL = """
 SELECT DISTINCT ON (pulocationid, taxi_type) *
 FROM (

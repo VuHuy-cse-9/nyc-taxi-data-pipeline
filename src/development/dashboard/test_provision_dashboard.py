@@ -140,7 +140,7 @@ class DashboardDefinitionTests(unittest.TestCase):
         )
 
         filters = metadata["native_filter_configuration"]
-        self.assertEqual(metadata["refresh_frequency"], 10)
+        self.assertEqual(metadata["refresh_frequency"], 60)
         self.assertEqual(metadata["timed_refresh_immune_slices"], list(range(1, 11)))
         self.assertEqual(filters[0]["chartsInScope"], list(range(1, 11)))
         self.assertEqual(

@@ -103,8 +103,8 @@ def join_table(table1: Table, table2: Table, join_by_cols: list[str], expression
 
 def compute_online_feature(table: Table):
     # # Feature 1: Recent demand per zone
-    WINDOW_SIZE = 10
-    SLIDE_EVERY = 5
+    WINDOW_SIZE = 60
+    SLIDE_EVERY = 50
 
 
     demand_per_zone_table = \
