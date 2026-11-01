@@ -12,6 +12,11 @@ TAXI_SOURCES = {
 }
 
 
+def same_calendar_date(logical_date, **_context):
+    """Use midnight as the canonical logical date for this calendar day."""
+    return logical_date.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def build_partition_env():
     return {
         "INGESTION_YEAR": "{{ data_interval_start.year }}",
@@ -55,6 +60,7 @@ with DAG(
                 task_id=f"wait_for_{taxi_type}_silver",
                 external_dag_id=source_dag_id,
                 external_task_id=validation_task_id,
+                execution_date_fn=same_calendar_date,
                 allowed_states=["success"],
                 failed_states=["failed", "skipped", "upstream_failed"],
                 check_existence=True,
