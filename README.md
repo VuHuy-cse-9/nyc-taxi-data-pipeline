@@ -247,13 +247,13 @@ The Trino platform in this project contains three components (configured in `doc
 
 Trino uses Hive Metastore to store metadata about connected sources (for example, S3/Minio and PostgreSQL connection information). Hive Metastore itself persists metadata in Metastore DB.
 
-Trino has three catalogs for offline data: `dwh` reads preprocessed Delta tables, `silver` reads validated Parquet from MinIO through Hive Metastore, and `datamart` reads PostgreSQL. Their settings are in `src/development/trino/catalog/`. The Trino service receives MinIO and datamart connection values from the root `.env` through Compose; keep those credentials out of catalog files.
+Trino has three catalogs for offline data: `dwh` reads Delta tables that remain in the warehouse, `silver` reads validated Parquet from MinIO through Hive Metastore, and `datamart` reads PostgreSQL. New preprocessing output is Parquet. Catalog settings are in `src/development/trino/catalog/`. The Trino service receives MinIO and datamart connection values from the root `.env` through Compose; keep those credentials out of catalog files.
 
 Currently, Trino runs in standalone mode (single service acting as both coordinator/master and worker). In production, it is recommended to separate master/coordinator and worker nodes.
 
 You can verify Trino connectivity using a database client such as DBeaver.
 
-Validated files are plain Parquet, so register their shared schemas through Hive Metastore (the Delta Lake `dwh` catalog is for the preprocessed Delta datasets). Start the stack with `docker compose -f docker-compose.development.yaml up -d`, then run the included registration script:
+Validated files are plain Parquet, so register their shared schemas through Hive Metastore. The Delta Lake `dwh` catalog continues to serve existing Delta tables. Start the stack with `docker compose -f docker-compose.development.yaml up -d`, then run the included registration script:
 
 ```bash
 docker compose -f docker-compose.development.yaml exec trino trino --file /etc/trino/sql/register_validated_tables.sql
@@ -284,11 +284,11 @@ Figure 6: Spark cluster component.
 
 Spark is a distributed compute engine maintained by Apache. In our system, I host a spark cluster handle computation from tasks that are submitted by Airflow.
 
-Specifically, Spark cluster contains two main components: 1) a master service that monitors, receives, and distribute task to worker, 2) Worker that mainly carries out the task. 
+The cluster has a standalone master and worker, plus a Spark Connect server. The master allocates work to workers, while the Connect server accepts remote PySpark clients and runs their Spark driver.
 
 🛠️ **Configuration**
 
-The way I setup Spark cluster is in `docker-compose.offline.yaml`, service `spark-master` and `spark-worker` . Those base on custom image (`src/offline_pipeline/batch_engine/spark/Dockerfile`) a shared image: `apache/spark:4.0.2-java21` but I further run a script that can automatically run spark master, worker automatically.
+The setup is in `docker-compose.offline.yaml` under `spark-master`, `spark-worker`, and `spark-connect`. The cluster services use the shared `apache/spark:4.0.2-java21` image. The batch-engine client uses a Python image with `pyspark-client`, so it does not need a local Spark runtime or Java.
 
 If it starts successfully, you could visualize spark monitoring dashboard at `localhost:8080`
 
@@ -321,36 +321,15 @@ Preprocessing, validation, and dashboard aggregation use built-in PySpark expres
 
 🚕 **Connecting to data storage**
 
-Spark supports several package to connect to S3-Minio or PostgreSQL. I setup Spark to connect to these sources without requiring additional code or storage to store intermediate result.
+Spark Connect runs the Spark driver and storage configuration on the server side. The Python client connects to `sc://spark-connect:15002`; MinIO and JDBC connector JARs are loaded on the server/cluster.
 
 ```python
 def create_spark_session() -> SparkSession:
-    """
-    Create a Spark session with the specified configuration.
-    """
-    JAR_DIR = "jars"
-    jars = f"{JAR_DIR}/hadoop-aws-3.4.1.jar,{JAR_DIR}/bundle-2.32.24.jar,{JAR_DIR}/postgresql-42.7.7.jar"
-    builder: SparkSession.Builder = SparkSession.builder\
-        .appName(settings.spark_app_name) \
-        .master(settings.spark_master) \
-        .config('spark.memory.fraction', '0.6')\
-        .config("spark.executor.memory", "2g")\
-        .config("spark.driver.memory", "2g") \
-        .config('spark.hadoop.fs.s3a.endpoint', settings.minio_endpoint)\
-        .config('spark.hadoop.fs.s3a.access.key', settings.minio_access_key)\
-        .config('spark.hadoop.fs.s3a.secret.key', settings.minio_secret_key)\
-        .config('spark.hadoop.fs.s3a.path.style.access', 'true')\
-        .config('spark.hadoop.fs.s3a.impl', 'org.apache.hadoop.fs.s3a.S3AFileSystem')\
-        .config('spark.hadoop.fs.s3a.connection.ssl.enabled', str(settings.minio_secure).lower())\
-        .config('spark.jars', jars)
-
-    spark = builder.getOrCreate()
-    
-    # Check spark session is created successfully
-    if spark is None:
-        raise Exception("Failed to create Spark session.")
-
-    return spark
+    return (
+        SparkSession.builder.remote("sc://spark-connect:15002")
+        .appName("BatchProcessingApp")
+        .getOrCreate()
+    )
 ```
 
 #### 🌿 Airflow
@@ -442,13 +421,13 @@ Each taxi source DAG has these tasks:
 | --- | --- | --- |
 | Check X url | Check whether the data of that day have been uploaded. | PythonOperator |
 | run_ingestion_X | Check parquet have already exist in data lake. If not, download data from website, and upload it to data lake. | DockerOperator |
-| run_preprocess_X | Normalize source fields and write a monthly Delta dataset to MinIO. | DockerOperator |
+| run_preprocess_X | Normalize source fields and write a monthly Parquet dataset to MinIO. | DockerOperator |
 | run_validate_X | Filter invalid trips, remove duplicates, and write validated Parquet to MinIO. | DockerOperator |
 
 The dashboard DAG has one cross-DAG sensor per taxi source, a task to create the PostgreSQL reporting-month partition, and one Spark aggregation task. The source DAGs remain monthly; each sensor waits for the corresponding source DAG run with the same monthly data interval. Airflow's **Dag Dependencies** view shows these sensor links between the source DAGs and `team_a_dashboard_dag`.
 
-Preprocessed Delta datasets are stored under
-`nyc_taxi_dataset/preprocessed_<taxi_dataset>/<MM>_<YYYY>`. Validation writes
+Preprocessed Parquet datasets are stored under
+`nyc_taxi_dataset/preprocessed_parquet_<taxi_dataset>/<MM>_<YYYY>`. Validation writes
 Parquet under `nyc_taxi_dataset/validated_<taxi_dataset>/<MM>_<YYYY>.parquet`.
 Only the dashboard job writes feature rows to PostgreSQL. The
 `team_a_monitoring_dashboard` table has one row per report month, taxi type, and
@@ -560,46 +539,7 @@ feast materialize-incremental $(date +%Y-%m-%d)
 ```
 This copies features from the offline store (PostgreSQL) to the online store (Redis) for low-latency serving.
 
-🔌 **API Endpoints**
-
-The FastAPI application (`src/development/feature_store/app.py`) provides the following endpoints:
-
-**POST `/get-features`**
-- **Purpose**: Retrieve features from online store for real-time inference
-- **Input**: List of `FeatureRequest` objects containing:
-    - `pulocationid`: Location zone ID
-    - `event_timestamp`: Timestamp for the feature request
-- **Output**: List of `FeatureResponse` objects with retrieved features
-- **Example Request**:
-```json
-[
-    {
-        "pulocationid": 93,
-        "event_timestamp": "2025-05-30T00:00:00"
-    },
-    {
-        "pulocationid": 92,
-        "event_timestamp": "2025-06-02T00:00:00"
-    }
-]
-```
-- **Example Response**:
-```json
-[
-    {
-        "pulocationid": 93,
-        "event_timestamp": "2025-05-30T00:00:00",
-        "trip_miles": 2.5,
-        "fare_amount": 12.0
-    },
-    {
-        "pulocationid": 92,
-        "event_timestamp": "2025-06-02T00:00:00",
-        "trip_miles": 3.2,
-        "fare_amount": 15.5
-    }
-]
-```
+The taxi demand inference API is maintained separately in `src/development/ride_forcaster_app/`. It calls the Feast online feature server using the SDK and is deployed with `docker-compose.serving.yaml`.
 
 ## Section 4: Online Pipeline
 

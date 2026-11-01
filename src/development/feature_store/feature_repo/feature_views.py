@@ -1,9 +1,9 @@
-from feast import FeatureService, FeatureView, Field
-from feast.types import Float64, Int32, Int64
 from datetime import timedelta
 
-from entities import pickup_zone, taxi_type
 from data_sources import taxi_zone_window_source
+from entities import pickup_zone, taxi_type
+from feast import FeatureService, FeatureView, Field
+from feast.types import Float64, Int32, Int64
 
 taxi_zone_window_features = FeatureView(
     name="taxi_zone_window_features",

@@ -4,7 +4,6 @@ from airflow import DAG
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.providers.standard.sensors.external_task import ExternalTaskSensor
 
-
 TAXI_SOURCES = {
     "green": ("green_taxi_dag", "run_validate_green_taxi_job"),
     "yellow": ("yellow_taxi_dag", "run_validate_yellow_taxi_job"),

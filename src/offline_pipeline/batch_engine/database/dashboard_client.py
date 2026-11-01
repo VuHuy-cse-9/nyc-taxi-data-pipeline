@@ -1,9 +1,7 @@
 from datetime import date
 
 import psycopg
-
 from configs.config import settings
-
 
 DASHBOARD_SQL_PATH = "database/sql/dashboard/team_a_monitoring_dashboard.sql"
 
