@@ -11,9 +11,11 @@ def ingest_preprocessed_data(
 ) -> DataFrame:
     path = (
         f"s3a://{settings.warehouse_bucket}/{settings.dataset_name}/"
+        # Previous Delta path: f"preprocessed_{dataset}/{month:02d}_{year}"
         f"preprocessed_parquet_{dataset}/{month:02d}_{year}"
     )
     logger.info("Reading preprocessed Parquet data from %s", path)
+    # Previous Delta reader: return spark.read.format("delta").load(path)
     return spark.read.parquet(path)
 
 

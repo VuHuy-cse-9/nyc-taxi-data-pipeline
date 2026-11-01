@@ -52,9 +52,11 @@ def process_payment_type(column_name: str)->F.Column:
 def write_preprocessed_data(df: DataFrame, dataset: str, month: int, year: int):
     """Store normalized monthly data as Parquet in MinIO."""
     output_path = (
+        # Delta format previously used: f"{settings.dataset_name}/preprocessed_{dataset}/"
         f"{settings.dataset_name}/preprocessed_parquet_{dataset}/"
         f"{month:02d}_{year}"
     )
+    # Previous Delta writer: df.write.format("delta").mode("overwrite").save(
     df.write.format("parquet").mode("overwrite").save(
         f"s3a://{settings.warehouse_bucket}/{output_path}"
     )

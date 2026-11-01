@@ -33,7 +33,7 @@ class Config(BaseSettings):
     dashboard_table: str = "team_a_monitoring_dashboard"
     
     # Spark configuration
-    spark_master: str = "spark://localhost:7077"
+    spark_remote: str = "sc://spark-connect:15002"
     spark_app_name: str = "BatchProcessingApp"
 
     class Config:

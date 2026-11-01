@@ -23,11 +23,9 @@ dependencies = [
 # Optional dependencies
 [project.optional-dependencies]
 spark = [
-    "pyspark==4.0.2",
+    "pyspark-client==4.0.2",
     "apache-airflow==3.0.6",
     "apache-airflow-providers-docker>=4.4.0",
-    "deltalake>=1.2.1",
-    "delta-spark>=4.0.1"
 ]
 
 feast = [

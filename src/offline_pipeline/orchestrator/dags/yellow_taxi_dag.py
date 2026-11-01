@@ -43,7 +43,7 @@ with DAG(
         "MINIO_ENDPOINT": "{{ var.value.MINIO_ENDPOINT }}",
         "MINIO_ACCESS_KEY": "{{ var.value.MINIO_ACCESS_KEY }}",
         "MINIO_SECRET_KEY": "{{ var.value.MINIO_SECRET_KEY }}",
-        "SPARK_MASTER": "{{ var.value.SPARK_MASTER }}",
+        "SPARK_REMOTE": "{{ var.value.SPARK_REMOTE }}",
     }
 
     # check url job
