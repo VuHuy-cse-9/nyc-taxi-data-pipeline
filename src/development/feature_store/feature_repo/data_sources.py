@@ -3,16 +3,16 @@ from feast.infra.offline_stores.contrib.postgres_offline_store.postgres_source i
 )
 
 
-# The JDBC sink appends aggregate windows to this table. Convert epoch milliseconds
-# to a timestamp for Feast's point-in-time joins and discard malformed records.
+# The JDBC sink creates PostgreSQL timestamp columns for the aggregate window bounds.
+# Keep window_end as the event timestamp and expose epoch milliseconds separately.
 taxi_zone_window_source = PostgreSQLSource(
     name="taxi_zone_window_postgres_source",
     query="""
         SELECT DISTINCT ON (pulocationid, taxi_type, window_end)
             pulocationid,
             taxi_type,
-            to_timestamp(window_end / 1000.0) AS event_timestamp,
-            window_end AS feature_timestamp_ms,
+            window_end AS event_timestamp,
+            (extract(epoch FROM window_end) * 1000)::bigint AS feature_timestamp_ms,
             demand_per_zone,
             fleet_composition_per_zone,
             netflow_in,

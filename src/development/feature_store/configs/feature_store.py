@@ -10,4 +10,7 @@ def get_feature_store() -> FeatureStore:
         "FEAST_REPO_PATH",
         str(Path(__file__).resolve().parents[1] / "feature_repo"),
     )
-    return FeatureStore(repo_path=repo_path)
+    config_path = os.getenv(
+        "FEAST_CONFIG_PATH", str(Path(repo_path) / "feature_store.dev.yaml")
+    )
+    return FeatureStore(repo_path=repo_path, fs_yaml_file=Path(config_path))

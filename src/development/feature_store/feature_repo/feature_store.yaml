@@ -1,20 +1,21 @@
-project: nyc_taxi
-provider: local
+project: ${FEAST_PROJECT}
+provider: ${FEAST_PROVIDER}
 
 registry:
-  registry_type: sql
+  registry_type: ${FEAST_REGISTRY_TYPE}
   path: ${FEAST_REGISTRY_URL}
 
 offline_store:
-  type: postgres
+  type: ${FEAST_OFFLINE_STORE_TYPE}
   host: ${DATAMART_ENDPOINT}
   port: ${DATAMART_PORT}
   database: ${DATAMART_DB}
   user: ${DATAMART_USER}
   password: ${DATAMART_PASSWORD}
-  db_schema: public
+  db_schema: ${DATAMART_SCHEMA}
+  sslmode: ${DATAMART_SSLMODE}
 
 online_store:
-  type: redis
+  type: ${FEAST_ONLINE_STORE_TYPE}
   connection_string: ${FEAST_ONLINE_STORE}
-  key_ttl_seconds: 31536000  # keep materialized historical features for one year
+  key_ttl_seconds: ${FEAST_KEY_TTL_SECONDS}

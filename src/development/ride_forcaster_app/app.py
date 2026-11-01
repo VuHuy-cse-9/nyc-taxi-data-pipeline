@@ -8,11 +8,13 @@ from typing import Literal
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from feast import FeatureStore
 from pydantic import BaseModel, Field
 
-from feast import FeatureStore
-
 REPO_PATH = Path(os.getenv("FEAST_REPO_PATH", "/app/feature_repo"))
+CONFIG_PATH = Path(
+    os.getenv("FEAST_CONFIG_PATH", str(REPO_PATH / "feature_store.dev.yaml"))
+)
 MODEL_PATH = Path(
     os.getenv("DEMAND_MODEL_PATH", "/app/models/demand_forecaster.joblib")
 )
@@ -54,7 +56,9 @@ class ForecastResponse(BaseModel):
 def get_store() -> FeatureStore:
     global _feature_store
     if _feature_store is None:
-        _feature_store = FeatureStore(repo_path=str(REPO_PATH))
+        _feature_store = FeatureStore(
+            repo_path=str(REPO_PATH), fs_yaml_file=CONFIG_PATH
+        )
     return _feature_store
 
 

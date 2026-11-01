@@ -1,0 +1,15 @@
+project: ${FEAST_PROJECT}
+provider: ${FEAST_PROVIDER}
+
+registry:
+  registry_type: ${FEAST_REGISTRY_TYPE}
+  path: ${FEAST_REGISTRY_SERVER}
+
+offline_store:
+  type: ${FEAST_OFFLINE_STORE_TYPE}
+  host: ${FEAST_OFFLINE_SERVER_HOST}
+  port: ${FEAST_OFFLINE_SERVER_PORT}
+
+online_store:
+  type: ${FEAST_ONLINE_STORE_TYPE}
+  path: ${FEAST_ONLINE_SERVER}
