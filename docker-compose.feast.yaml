@@ -29,9 +29,9 @@ services:
     command: ["python", "/app/scripts/initialize.py"]
     environment: &feast_environment
       FEAST_REPO_PATH: /app/feature_repo
-      FEAST_REGISTRY_URL: postgresql://${DATAMART_USER}:${DATAMART_PASSWORD}@datamart_db:5434/${DATAMART_DB}
-      DATAMART_ENDPOINT: datamart_db
-      DATAMART_PORT: "5434"
+      FEAST_REGISTRY_URL: postgresql://${DATAMART_USER}:${DATAMART_PASSWORD}@${FEAST_DATAMART_ENDPOINT:-datamart_db}:${DATAMART_PORT:-5434}/${DATAMART_DB}
+      DATAMART_ENDPOINT: ${FEAST_DATAMART_ENDPOINT:-datamart_db}
+      DATAMART_PORT: ${DATAMART_PORT:-5434}
       DATAMART_DB: ${DATAMART_DB}
       DATAMART_USER: ${DATAMART_USER}
       DATAMART_PASSWORD: ${DATAMART_PASSWORD}
@@ -40,17 +40,6 @@ services:
       feast-redis:
         condition: service_healthy
     restart: "no"
-    networks:
-      - doan_nyc_network
-
-  feast-materializer:
-    image: feast-backend:latest
-    command: ["python", "/app/scripts/materialize_loop.py"]
-    environment: *feast_environment
-    depends_on:
-      feast-init:
-        condition: service_completed_successfully
-    restart: unless-stopped
     networks:
       - doan_nyc_network
 

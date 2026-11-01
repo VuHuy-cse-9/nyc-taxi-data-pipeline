@@ -11,7 +11,7 @@ docker compose -f docker-compose.offline.yaml up -d datamart_db
 docker compose -f docker-compose.feast.yaml up -d --build
 ```
 
-`feast-init` waits for `public.online_feature`, applies the repository definitions, then bootstraps Redis from the preceding 365 days. `feast-materializer` refreshes the same range every 60 seconds so newly written Flink aggregates become available online. For a large production table, replace this full-range demo refresh with an incremental materialization strategy and a controlled backfill.
+`feast-init` waits for `public.online_feature` and applies the repository definitions. The `feast_materialization_dag` Airflow DAG runs every minute and calls `feast materialize-incremental` to load new rows from PostgreSQL into Redis. Its first run backfills the feature view's TTL (currently 365 days); subsequent runs advance from Feast's recorded materialization position. Ensure the Airflow Docker worker can access `/var/run/docker.sock`, the `doan_nyc_network`, and the locally built `feast-backend:latest` image. Airflow Variables `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`, and `DATAMART_PASSWORD` must be set. The Feast Compose services use `FEAST_DATAMART_ENDPOINT` (default `datamart_db`) and `DATAMART_PORT` (default `5434`) for their container-side connection; set these in the Compose environment if your network uses different values.
 
 Redis is exposed on host port 6380, keeping the offline stack's Celery Redis service on port 6379 undisturbed. The API listens at `http://localhost:8999`.
 

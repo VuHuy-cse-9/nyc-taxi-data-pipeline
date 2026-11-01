@@ -1,9 +1,8 @@
-"""Wait for the offline database, register definitions, and bootstrap Redis."""
+"""Wait for the offline database and register Feast definitions."""
 
 import os
 import subprocess
 import time
-from datetime import datetime, timedelta, timezone
 
 import psycopg
 
@@ -32,14 +31,5 @@ def main() -> None:
     wait_for_datamart()
     repo = os.environ.get("FEAST_REPO_PATH", "/app/feature_repo")
     subprocess.run(["feast", "apply"], cwd=repo, check=True)
-    end = datetime.now(timezone.utc)
-    start = end - timedelta(days=365)
-    subprocess.run(
-        ["feast", "materialize", start.isoformat(), end.isoformat()],
-        cwd=repo,
-        check=True,
-    )
-
-
 if __name__ == "__main__":
     main()
