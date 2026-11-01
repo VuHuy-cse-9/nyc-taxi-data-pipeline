@@ -74,6 +74,23 @@ class DashboardDefinitionTests(unittest.TestCase):
             )
         )
 
+    def test_bar_charts_use_superset_six_registered_visualization(self):
+        definitions = build_chart_definitions(dataset_id=42)
+
+        self.assertEqual(
+            [
+                definition["viz_type"]
+                for definition in definitions
+                if definition["title"]
+                in {
+                    "Trips by taxi type",
+                    "Top pickup zones by trips",
+                    "Top pickup zones by fare revenue",
+                }
+            ],
+            ["echarts_timeseries_bar"] * 3,
+        )
+
     def test_dashboard_layout_groups_charts_into_three_rows(self):
         charts = [SimpleNamespace(id=chart_id) for chart_id in range(10)]
 
@@ -84,6 +101,12 @@ class DashboardDefinitionTests(unittest.TestCase):
         self.assertEqual(
             [len(layout[row_id]["children"]) for row_id in row_ids],
             [6, 2, 2],
+        )
+        self.assertTrue(
+            all(
+                layout[row_id]["meta"]["background"] == "BACKGROUND_TRANSPARENT"
+                for row_id in row_ids
+            )
         )
 
 

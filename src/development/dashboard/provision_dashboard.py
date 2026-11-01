@@ -170,7 +170,7 @@ def build_summary_chart_definitions(dataset_id):
         chart_definition(
             dataset_id,
             "Trips by taxi type",
-            "echarts_bar",
+            "echarts_timeseries_bar",
             metrics=[metric("Total trips", "BIGINT", "total_trips", "SUM")],
             groupby=["taxi_type"],
             orientation="horizontal",
@@ -185,12 +185,12 @@ def build_pickup_zone_chart_definitions(dataset_id):
         chart_definition(
             dataset_id,
             "Top pickup zones by trips",
-            "echarts_bar",
+            "echarts_timeseries_bar",
             metrics=[metric("Total trips", "BIGINT", "total_trips", "SUM")],
             groupby=["pickup_location_id"],
             orientation="horizontal",
             order_desc=True,
-            order_by_cols=["Total trips"],
+            order_by_cols=[json.dumps(["Total trips", True])],
             row_limit=15,
             show_legend=False,
             y_axis_format="SMART_NUMBER",
@@ -198,12 +198,12 @@ def build_pickup_zone_chart_definitions(dataset_id):
         chart_definition(
             dataset_id,
             "Top pickup zones by fare revenue",
-            "echarts_bar",
+            "echarts_timeseries_bar",
             metrics=[metric("Total fare revenue", "NUMERIC", "total_revenue", "SUM")],
             groupby=["pickup_location_id"],
             orientation="horizontal",
             order_desc=True,
-            order_by_cols=["Total fare revenue"],
+            order_by_cols=[json.dumps(["Total fare revenue", True])],
             row_limit=15,
             show_legend=False,
             y_axis_format="$,.2f",
@@ -309,6 +309,7 @@ def build_dashboard_layout(charts):
             "id": row_id,
             "children": [],
             "parents": ["ROOT_ID", "GRID_ID"],
+            "meta": {"background": "BACKGROUND_TRANSPARENT"},
         }
         for chart in row_charts:
             component_id = f"CHART-{chart.id}"
