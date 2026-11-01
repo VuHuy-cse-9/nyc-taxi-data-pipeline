@@ -23,7 +23,7 @@ def create_minio_client():
 
 
 def create_bucket_if_not_exists(minio_client, bucket_name):
-    # Create Delta Lake bucket if it doesn't exist
+    # Create the warehouse bucket if it doesn't exist
     try:
         if not minio_client.bucket_exists(bucket_name):
             minio_client.make_bucket(bucket_name)

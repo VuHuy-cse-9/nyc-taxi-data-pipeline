@@ -2,7 +2,7 @@
 
 ## Module Purpose and Layout
 
-`src/offline_pipeline/orchestrator/` orchestrates monthly batch processing for Green, Yellow, and FHVHV taxi data. DAG definitions live in `dags/`; shared runtime configuration is in `config/airflow.cfg`. Each taxi source DAG verifies the source URL, ingests to MinIO, preprocesses to Delta, and validates to silver Parquet. `team_a_dashboard_dag` waits for the matching monthly validation task in all three source DAGs, then aggregates the three silver datasets and writes dashboard metrics to PostgreSQL.
+`src/offline_pipeline/orchestrator/` orchestrates monthly batch processing for Green, Yellow, and FHVHV taxi data. DAG definitions live in `dags/`; shared runtime configuration is in `config/airflow.cfg`. Each taxi source DAG verifies the source URL, ingests to MinIO, preprocesses to Parquet, and validates to silver Parquet. `team_a_dashboard_dag` waits for the matching monthly validation task in all three source DAGs, then aggregates the three silver datasets and writes dashboard metrics to PostgreSQL.
 
 ## Development Commands
 
