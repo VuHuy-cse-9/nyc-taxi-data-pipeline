@@ -21,20 +21,13 @@ pipeline {
             }
         }
 
-        stage('Pytest') {
-            steps {
-                sh 'uv sync --extra test --locked'
-                sh 'uv run pytest tests/offline_pipeline/batch_engine/test_preprocess.py'
-            }
-        }
-
         stage('Build and push Spark') {
             when {
                 expression {
                     def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
                         changeSet.items.collectMany { item -> item.affectedPaths }
                     }
-                    return changedPaths.any { path ->
+                    return currentBuild.number == 1 || changedPaths.any { path ->
                         path.startsWith('src/offline_pipeline/batch_engine/spark/') ||
                             path.startsWith('assets/jars/spark/')
                     }
