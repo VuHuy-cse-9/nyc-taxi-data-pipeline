@@ -73,6 +73,9 @@ the Docker host, where Harbor publishes its HTTP endpoint. Builds use the host
 Docker daemon through the mounted socket, so image pushes to `localhost:5000`
 reach the same Harbor instance.
 
+At startup the agent adds the `jenkins` account to the group that owns the
+mounted Docker socket, allowing SSH-launched builds to use the socket.
+
 The public key path can also be set in the repository-root `.env` file. Keep
 the private key out of the repository; add its matching private key to the
 Jenkins credential listed above.

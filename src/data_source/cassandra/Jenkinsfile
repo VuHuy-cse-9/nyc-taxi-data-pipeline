@@ -21,7 +21,7 @@ pipeline {
             }
         }
 
-        stage('Build and push image to Harbor') {
+        stage('Build and push Cassandra image to Harbor') {
             when {
                 expression {
                     def changedPaths = currentBuild.changeSets.collectMany { changeSet ->

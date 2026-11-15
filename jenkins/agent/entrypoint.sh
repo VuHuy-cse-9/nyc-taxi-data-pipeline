@@ -31,6 +31,16 @@ done
 chmod 0600 "$host_key_dir"/ssh_host_*_key
 chmod 0644 "$host_key_dir"/ssh_host_*_key.pub
 
+# Supplementary Docker socket groups from Compose are not inherited by SSH
+# logins, so add the Jenkins account to the socket's host-mapped group.
+docker_gid="$(stat -c '%g' /var/run/docker.sock)"
+docker_group="$(getent group "$docker_gid" | cut -d: -f1)"
+if [ -z "$docker_group" ]; then
+    docker_group=host-docker
+    groupadd --gid "$docker_gid" "$docker_group"
+fi
+usermod --append --groups "$docker_group" jenkins
+
 # Harbor publishes HTTP on the Docker host's port 5000. Make that endpoint
 # available as localhost inside the agent for `docker login`; image pushes are
 # handled by the host Docker daemon through the mounted socket.
