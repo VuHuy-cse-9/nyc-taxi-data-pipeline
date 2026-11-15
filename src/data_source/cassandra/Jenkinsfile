@@ -21,7 +21,7 @@ pipeline {
             }
         }
 
-        stage('Build and push image') {
+        stage('Build and push image to Harbor') {
             when {
                 expression {
                     def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
