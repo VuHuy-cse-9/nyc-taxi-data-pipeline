@@ -1,0 +1,4 @@
+# Harbor's supported installer generates its multi-container Compose stack.
+# This wrapper lets repository users manage that stack from the project root.
+include:
+  - path: ./harbor/installer/docker-compose.yml

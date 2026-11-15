@@ -126,6 +126,42 @@ Finally, we use Kafka Connect as a sink connector to insert online-feature recor
 
 ## Section 3: Offline Pipeline
 
+## Local Docker image registry (Harbor)
+
+Use Harbor for development images that Jenkins builds and deploys on this Docker host. Harbor stores image layers locally, avoiding a Docker Hub upload and download for each build. The setup below uses HTTP and is intended for a single development machine. The repository wrapper uses Docker Compose v2.20 or newer.
+
+1. Download the **online installer** for a Harbor release from the [official Harbor releases](https://github.com/goharbor/harbor/releases) and extract it to `harbor/installer/`. The installer uses Docker Compose to generate and run Harbor's service stack.
+2. Copy `harbor/harbor.yml` to `harbor/installer/harbor.yml`. Change both placeholder passwords before installing. The configured data directory is `assets/volumes/harbor`, which is ignored by Git and persists across container restarts.
+3. Configure the Docker Engine on this host to allow the local HTTP registry by adding `"localhost:5000"` to the `insecure-registries` array in `/etc/docker/daemon.json`. Preserve any existing settings, then restart Docker. If Jenkins connects to a different Docker host, apply the setting on that host instead.
+4. Run Harbor's installer once to generate its Compose stack and initialize configuration:
+
+   ```bash
+   cd harbor/installer
+   sudo ./install.sh
+   ```
+
+   After the installer completes, manage Harbor from the repository root with the checked-in Compose wrapper:
+
+   ```bash
+   docker compose -f docker-compose.harbor.yaml ps
+   docker compose -f docker-compose.harbor.yaml up -d
+   docker compose -f docker-compose.harbor.yaml down
+   ```
+
+   This wrapper includes Harbor's generated `harbor/installer/docker-compose.yml`; keep the installer directory in place. Do not use `down -v` unless you intend to remove Harbor's named volumes.
+
+   The Harbor portal is at `http://localhost:5000`. Sign in as `admin` with the password set in `harbor.yml`, then create the `nyc-data-platform` project.
+
+Jenkins uses the host Docker socket (`/var/run/docker.sock`), so build and push to `localhost:5000/nyc-data-platform/<image>:<tag>` from its pipeline. For example:
+
+```bash
+docker login localhost:5000
+docker build -t localhost:5000/nyc-data-platform/ride-forecaster:dev .
+docker push localhost:5000/nyc-data-platform/ride-forecaster:dev
+```
+
+The Jenkins Compose service builds a small image with the Docker CLI and adds the configured Docker group ID so Jenkins can use the mounted socket. Set `DOCKER_GID` in the environment used by Compose to the host socket's group ID (`stat -c '%g' /var/run/docker.sock`). Add Harbor credentials to Jenkins Credentials and use them for `docker login` in the pipeline. Deployments on this same Docker host can pull the same `localhost:5000/...` reference. For use by other machines, configure Harbor with HTTPS and a resolvable hostname; `localhost` only refers to the machine issuing the registry request. Harbor's installer and HTTP registry setup follow the [official installation guide](https://goharbor.io/docs/main/install-config/run-installer-script/).
+
 ### A. Overview
 
 In this section, we would start up these services:

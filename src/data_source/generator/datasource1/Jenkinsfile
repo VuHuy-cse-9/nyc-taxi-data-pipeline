@@ -1,0 +1,58 @@
+pipeline {
+    agent { label 'build-agent-group' }
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        withFolderProperties()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: "*/${env.BRANCH_NAME ?: 'main'}"]],
+                    userRemoteConfigs: [[
+                        url: 'https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git',
+                        credentialsId: env.GITHUB_CREDENTIALS_ID
+                    ]]
+                ])
+            }
+        }
+
+        stage('Pytest') {
+            steps {
+                sh 'uv sync --extra test --locked'
+                sh 'uv run pytest tests/data_source/test_datasource1.py'
+            }
+        }
+
+        stage('Build and push image') {
+            when {
+                expression {
+                    def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
+                        changeSet.items.collectMany { item -> item.affectedPaths }
+                    }
+                    return changedPaths.any { path ->
+                            path.startsWith('src/data_source/generator/datasource1/')
+                    }
+                }
+            }
+            steps {
+                script {
+                    def commitTag = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+                    def imageTag = 'data-source-green-generator-' + commitTag
+
+                    docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
+                        def image = docker.build(
+                            "${env.HARBOR_IMAGE}:${imageTag}",
+                            '-f src/data_source/generator/datasource1/Dockerfile src/data_source/generator/datasource1'
+                        )
+                        image.push()
+                    }
+                }
+            }
+        }
+    }
+}

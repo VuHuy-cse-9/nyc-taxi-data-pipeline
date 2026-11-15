@@ -1,0 +1,179 @@
+# Jenkins Setup
+
+This repository uses one Jenkins Pipeline job per deployable image. The jobs are
+created inside the `nyc-data-platform` folder and load their pipeline definitions
+from the module-specific `Jenkinsfile` paths listed in `create-pipelines.sh`.
+
+## Requirements
+
+- Jenkins 2.555.3 or newer, running on Java 21 or newer.
+- The **Folder Properties** plugin, installed and active. Pipeline files call
+  `withFolderProperties()` to load shared values from their parent folder.
+- The **Git**, **GitHub**, **Pipeline**, **Docker Pipeline**, and **SSH Build
+  Agents** plugins.
+- A Jenkins SSH agent configured with the `build-agent-group` label. The provided
+  agent image includes Git, Python 3.11, `uv`, and Docker CLI.
+
+Install Folder Properties from **Manage Jenkins → Plugins → Available plugins**
+and restart Jenkins if requested. The plugin is required when creating jobs and
+running their Jenkinsfiles; `create-pipelines.sh` checks that it is active before
+making changes. The plugin's minimum Jenkins version is 2.555.3.
+
+## Docker build agent
+
+The Jenkins controller uses the official `jenkins/jenkins:2.590` image and
+does not have Docker installed or access to the host Docker socket. Build and
+test stages run on a separate SSH agent built from `jenkins/agent/Dockerfile`,
+based on the official `jenkins/ssh-agent` image. That image contains Docker CLI
+and `uv`; its Docker CLI uses the host daemon through the socket mounted only in
+the agent container. `uv` manages Python 3.11 for project environments.
+
+The Compose file stores controller state in the host directory
+`assets/volumes/jenkins_home`, mounted at `/var/jenkins_home`. Jenkins runs as
+UID 1000 in the container, so make the directory writable by UID/GID 1000:
+
+```bash
+sudo mkdir -p assets/volumes/jenkins_home
+sudo chown -R 1000:1000 assets/volumes/jenkins_home
+sudo chmod -R u+rwX assets/volumes/jenkins_home
+```
+
+The SSH agent stores host keys in `assets/volumes/jenkins_agent_host_keys`, so
+rebuilding the agent preserves the SSH host key trusted by Jenkins.
+
+When moving from an existing Docker volume, copy its contents into this folder
+before replacing the container. Keep the source volume as a backup until the
+bind-mounted controller is confirmed to contain the expected settings and jobs.
+
+Create an SSH key pair for Jenkins to connect to the agent. Keep the private
+key out of the repository:
+
+```bash
+ssh-keygen -t ed25519 -N '' -f "$HOME/.ssh/jenkins_agent_key"
+```
+
+In Jenkins Credentials, add a **SSH Username with private key** credential:
+
+- ID: `jenkins`
+- Username: `jenkins`
+- Private key: contents of `~/.ssh/jenkins_agent_key`
+
+The agent mounts the public key file read-only and loads its contents into
+`JENKINS_AGENT_SSH_PUBKEY` at startup. Set the host path and Docker socket group
+ID, then start the stack:
+
+```bash
+export JENKINS_AGENT_SSH_PUBKEY_FILE="$HOME/.ssh/jenkins_agent_key.pub"
+export DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
+docker compose -f docker-compose.jenkins.yaml up -d --build
+```
+
+The agent provides `localhost:5000` for Harbor login by forwarding that port to
+the Docker host, where Harbor publishes its HTTP endpoint. Builds use the host
+Docker daemon through the mounted socket, so image pushes to `localhost:5000`
+reach the same Harbor instance.
+
+The public key path can also be set in the repository-root `.env` file. Keep
+the private key out of the repository; add its matching private key to the
+Jenkins credential listed above.
+
+The Compose file starts the SSH agent, but Jenkins does not automatically
+register it as a node. In Jenkins, create a **Permanent Agent** named
+`build-agent` with:
+
+- Remote root directory: `/home/jenkins/agent`
+- Labels: `build-agent-group`
+- Launch method: **Launch agents via SSH**
+- Host: `jenkins-agent` (the Compose service name)
+- Credentials: `jenkins`
+- Host key verification: configure a strategy appropriate for your network and
+  trust the agent host key
+
+The agent does not need a host-published SSH port because the controller
+connects over the Compose network. All module Jenkinsfiles request the
+`build-agent-group` label configured on this node. The node must be online for
+those pipelines to run.
+
+## Jenkins credentials
+
+Create these credentials in Jenkins before running the setup script:
+
+| Credential ID | Jenkins kind | Contents |
+| --- | --- | --- |
+| `github-dataplatform-personal-access-token` | Username with password | GitHub username and a PAT with repository read access |
+| `nyc-data-platform-harbor-access-token` | Username with password | Harbor robot account and robot secret with push access to the `nyc-data-platform` project |
+
+The PAT and Harbor robot secret belong in Jenkins Credentials, not in folder
+properties, this repository, or the setup script. The folder properties contain
+only credential IDs, which tell Jenkins which stored credentials to use.
+
+## Create the folder properties and pipeline jobs
+
+The setup script creates the `nyc-data-platform` folder if it does not exist,
+sets its shared properties, and creates any missing module jobs. It leaves
+existing jobs in place.
+
+The default folder properties are:
+
+| Property | Default value |
+| --- | --- |
+| `GITHUB_CREDENTIALS_ID` | `github-dataplatform-personal-access-token` |
+| `HARBOR_CREDENTIALS_ID` | `nyc-data-platform-harbor-access-token` |
+| `HARBOR_REGISTRY_URL` | `http://localhost:5000` |
+| `HARBOR_IMAGE` | `localhost:5000/nyc-data-platform/nyc-data-platform` |
+
+Each module Jenkinsfile enables `withFolderProperties()` and reads these values
+from `env`. To override a default for one setup, export the variable before
+running the script. For example:
+
+```bash
+export GITHUB_CREDENTIALS_ID='github-dataplatform-personal-access-token'
+export HARBOR_CREDENTIALS_ID='nyc-data-platform-harbor-access-token'
+export HARBOR_REGISTRY_URL='http://localhost:5000'
+export HARBOR_IMAGE='localhost:5000/nyc-data-platform/nyc-data-platform'
+```
+
+Set the Jenkins API connection values in the current shell, then run the script
+from the repository root:
+
+```bash
+export JENKINS_URL='http://localhost:8081'
+export JENKINS_USER='your-jenkins-username'
+export JENKINS_API_TOKEN='your-jenkins-api-token'
+./jenkins/create-pipelines.sh
+```
+
+If you keep these values in a local `.env.jenkins` file, export them when
+sourcing it so child processes can read them:
+
+```bash
+set -a
+source .env.jenkins
+set +a
+./jenkins/create-pipelines.sh
+```
+
+Do not commit `.env.jenkins` or share the Jenkins API token. The setup script
+uses it to query and configure Jenkins jobs; it is separate from the GitHub and
+Harbor credentials stored inside Jenkins.
+
+## GitHub webhook
+
+The jobs are configured for GitHub push notifications. Add a webhook to the
+GitHub repository with this payload URL:
+
+```text
+http(s)://<jenkins-host>/github-webhook/
+```
+
+The Jenkins controller must be reachable by GitHub. A local-only address such
+as `localhost` is not reachable from GitHub; use a publicly reachable Jenkins
+URL or a suitable tunnel/reverse proxy. Configure push events for the webhook.
+
+## Jobs and Script Paths
+
+The script creates one job for each entry in its `PIPELINES` list. Each job is a
+Pipeline using **Pipeline script from SCM**, the shared GitHub repository and
+credential, and the listed Script Path. The path is relative to the repository
+root. To add or remove a module pipeline, update that list and add or remove the
+corresponding module `Jenkinsfile`.
