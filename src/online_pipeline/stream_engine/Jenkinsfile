@@ -12,7 +12,7 @@ pipeline {
             steps {
                 checkout([
                     $class: 'GitSCM',
-                    branches: [[name: "*/${env.BRANCH_NAME ?: 'main'}"]],
+                    branches: [[name: "*/${env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main'}"]],
                     userRemoteConfigs: [[
                         url: 'https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git',
                         credentialsId: env.GITHUB_CREDENTIALS_ID

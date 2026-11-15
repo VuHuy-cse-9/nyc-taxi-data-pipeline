@@ -116,6 +116,7 @@ folder_config="$WORK_DIR/folder-config.xml"
 curl --silent --show-error --fail "${AUTH_ARGS[@]}" \
     "$JENKINS_URL/job/$JOB_FOLDER/config.xml" >"$folder_config"
 FOLDER_GITHUB_CREDENTIALS_ID="$GITHUB_CREDENTIALS_ID" \
+FOLDER_GITHUB_BRANCH="$GITHUB_BRANCH" \
 FOLDER_HARBOR_CREDENTIALS_ID="$HARBOR_CREDENTIALS_ID" \
 FOLDER_HARBOR_REGISTRY_URL="$HARBOR_REGISTRY_URL" \
 FOLDER_HARBOR_IMAGE="$HARBOR_IMAGE" \
@@ -140,6 +141,7 @@ folder_properties = ET.SubElement(properties, property_class, {"plugin": "folder
 values = ET.SubElement(folder_properties, "properties")
 settings = (
     ("GITHUB_CREDENTIALS_ID", os.environ["FOLDER_GITHUB_CREDENTIALS_ID"]),
+    ("GITHUB_BRANCH", os.environ["FOLDER_GITHUB_BRANCH"]),
     ("HARBOR_CREDENTIALS_ID", os.environ["FOLDER_HARBOR_CREDENTIALS_ID"]),
     ("HARBOR_REGISTRY_URL", os.environ["FOLDER_HARBOR_REGISTRY_URL"]),
     ("HARBOR_IMAGE", os.environ["FOLDER_HARBOR_IMAGE"]),

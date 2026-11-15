@@ -118,6 +118,7 @@ The default folder properties are:
 | Property | Default value |
 | --- | --- |
 | `GITHUB_CREDENTIALS_ID` | `github-dataplatform-personal-access-token` |
+| `GITHUB_BRANCH` | `main` |
 | `HARBOR_CREDENTIALS_ID` | `nyc-data-platform-harbor-access-token` |
 | `HARBOR_REGISTRY_URL` | `http://localhost:5000` |
 | `HARBOR_IMAGE` | `localhost:5000/nyc-data-platform/nyc-data-platform` |
@@ -128,6 +129,7 @@ running the script. For example:
 
 ```bash
 export GITHUB_CREDENTIALS_ID='github-dataplatform-personal-access-token'
+export GITHUB_BRANCH='main'
 export HARBOR_CREDENTIALS_ID='nyc-data-platform-harbor-access-token'
 export HARBOR_REGISTRY_URL='http://localhost:5000'
 export HARBOR_IMAGE='localhost:5000/nyc-data-platform/nyc-data-platform'
