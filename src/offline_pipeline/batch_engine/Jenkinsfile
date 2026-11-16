@@ -21,6 +21,13 @@ pipeline {
             }
         }
 
+        stage('Pytest') {
+            steps {
+                sh 'uv sync --extra test'
+                sh 'uv run pytest tests/offline_pipeline/batch_engine/test_preprocess_paths.py'
+            }
+        }
+
         stage('Build and push batch processor') {
             when {
                 expression {

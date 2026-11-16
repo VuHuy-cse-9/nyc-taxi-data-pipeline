@@ -21,6 +21,13 @@ pipeline {
             }
         }
 
+        stage('Pytest') {
+            steps {
+                sh 'uv sync --extra test'
+                sh 'uv run pytest tests/development/ride_forcaster_app/test_app.py'
+            }
+        }
+
         stage('Build and push image') {
             when {
                 expression {

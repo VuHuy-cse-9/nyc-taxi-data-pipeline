@@ -21,6 +21,13 @@ pipeline {
             }
         }
 
+        stage('Pytest') {
+            steps {
+                sh 'uv sync --extra test'
+                sh 'uv run pytest tests/online_pipeline/test_debezium_service.py'
+            }
+        }
+
         stage('Build and push image') {
             when {
                 expression {
