@@ -41,12 +41,12 @@ pipeline {
             }
             steps {
                 script {
-                    def commitTag = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
-                    def imageTag = 'data-source-cassandra-' + commitTag
+                    def imageName = 'data-source-cassandra'
+                    def imageTag = "1.${env.BUILD_NUMBER}"
 
                     docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
                         def image = docker.build(
-                            "${env.HARBOR_IMAGE}:${imageTag}",
+                            "${env.HARBOR_IMAGE}/${imageName}:${imageTag}",
                             '-f src/data_source/cassandra/Dockerfile src/data_source/cassandra'
                         )
                         image.push()

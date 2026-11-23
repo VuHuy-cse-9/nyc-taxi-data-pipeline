@@ -4,6 +4,11 @@ __pycache__
 datasets
 artifacts
 assets/volumes
+/harbor/installer/
+/harbor/harbor-online-installer-*.tgz
+/harbor/harbor-offline-installer-*.tgz
+/harbor/*.sigstore.json
+/harbor/account.txt
 src/development/dashboard/.env.runtime
 assets/jars/
 src/offline_pipeline/orchestrator/logs
