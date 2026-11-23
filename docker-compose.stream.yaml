@@ -253,7 +253,7 @@ services:
 
   # Flink Job Manager
   flink-jobmanager:
-    image: flink:2.2.0-java21
+    image: localhost:5000/nyc-data-platform/online-flink:1.0
     ports:
       - "8090:8081"
     command: jobmanager
@@ -262,19 +262,15 @@ services:
         FLINK_PROPERTIES=
         jobmanager.rpc.address: flink-jobmanager
         parallelism.default: 1
-    volumes:
-      - ./assets/jars:/opt/flink/usrlib
     networks:
       - doan_nyc_network
 
   flink-taskmanager:
-    image: flink:2.2.0-java21
+    image: localhost:5000/nyc-data-platform/online-flink:1.0
     depends_on:
       - flink-jobmanager
     command: taskmanager
     scale: 1
-    volumes:
-      - ./assets/jars:/opt/flink/usrlib
     environment:
       - |
         FLINK_PROPERTIES=

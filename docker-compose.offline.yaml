@@ -348,9 +348,7 @@ services:
   ######## COMPUTE LAYER #########
   ################################
   spark-master:
-    build:
-      context: .
-      dockerfile: src/offline_pipeline/batch_engine/spark/Dockerfile
+    image: localhost:5000/nyc-data-platform/offline-spark:1.7
     ports:
       - "7077:7077"
       - "8080:8080"
@@ -367,9 +365,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   spark-worker:
-    build:
-      context: .
-      dockerfile: src/offline_pipeline/batch_engine/spark/Dockerfile
+    image: localhost:5000/nyc-data-platform/offline-spark:1.7
     environment:
       MODE: "worker"
       MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
@@ -384,9 +380,7 @@ services:
       - "host.docker.internal:host-gateway" 
 
   spark-connect:
-    build:
-      context: .
-      dockerfile: src/offline_pipeline/batch_engine/spark/Dockerfile
+    image: localhost:5000/nyc-data-platform/offline-spark:1.7
     ports:
       - "15002:15002"
       - "4040:4040"
