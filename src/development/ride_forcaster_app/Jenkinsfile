@@ -23,8 +23,8 @@ pipeline {
 
         stage('Pytest') {
             steps {
-                sh 'uv sync --extra test'
-                sh 'uv run pytest tests/development/ride_forcaster_app/test_app.py'
+                sh 'uv sync --locked --no-default-groups --no-install-project --group test'
+                sh 'uv run --no-sync pytest tests/development/ride_forcaster_app/test_app.py'
             }
         }
 
@@ -42,12 +42,12 @@ pipeline {
             }
             steps {
                 script {
-                    def commitTag = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
-                    def imageTag = 'development-ride-forecaster-api-' + commitTag
+                    def imageName = 'development-ride-forecaster-api'
+                    def imageTag = "1.${env.BUILD_NUMBER}"
 
                     docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
                         def image = docker.build(
-                            "${env.HARBOR_IMAGE}:${imageTag}",
+                            "${env.HARBOR_IMAGE}/${imageName}:${imageTag}",
                             '-f src/development/ride_forcaster_app/Dockerfile .'
                         )
                         image.push()

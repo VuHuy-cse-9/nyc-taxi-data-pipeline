@@ -22,35 +22,36 @@ Shared pytest configuration is in the repository-root `pytest.ini` and `tests/co
 
 ## Install and Run One Service
 
-Run commands from the repository root. Install the service extra together with the shared pytest extra, then pass that service's test directory to pytest:
+Run commands from the repository root. The test dependency groups install only pytest and, for feature-store schema tests, Pydantic. Runtime service extras are intentionally omitted from CI unit tests:
 
 | Service | Install dependencies | Run tests |
 | --- | --- | --- |
-| Data source | `uv sync --extra test --extra datasource` | `uv run pytest tests/data_source/` |
-| Offline batch engine | `uv sync --extra test --extra batch` | `uv run pytest tests/offline_pipeline/batch_engine/` |
-| Offline orchestrator | `uv sync --extra test --extra orchestrator` | `uv run pytest tests/offline_pipeline/orchestrator/` |
-| Online stream engine | `uv sync --extra test --extra stream` | `uv run pytest tests/online_pipeline/stream_engine/` |
-| Debezium | `uv sync --extra test` | `uv run pytest tests/online_pipeline/test_debezium_service.py` |
-| Feature store | `uv sync --extra test --extra feature-store` | `uv run pytest tests/development/feature_store/` |
-| Dashboard | `uv sync --extra test --extra dashboard` | `uv run pytest tests/development/dashboard/` |
-| Ride inference app | `uv sync --extra test --extra inference` | `uv run pytest tests/development/ride_forcaster_app/` |
+| Data source | `uv sync --locked --no-default-groups --group test` | `uv run --no-sync pytest tests/data_source/` |
+| Offline batch engine | `uv sync --locked --no-default-groups --group test` | `uv run --no-sync pytest tests/offline_pipeline/batch_engine/` |
+| Offline orchestrator | `uv sync --locked --no-default-groups --group test` | `uv run --no-sync pytest tests/offline_pipeline/orchestrator/` |
+| Online stream engine | `uv sync --locked --no-default-groups --group test` | `uv run --no-sync pytest tests/online_pipeline/stream_engine/` |
+| Debezium | `uv sync --locked --no-default-groups --group test` | `uv run --no-sync pytest tests/online_pipeline/test_debezium_service.py` |
+| Feature store | `uv sync --locked --no-default-groups --group test-feature-store` | `uv run --no-sync pytest tests/development/feature_store/` |
+| Dashboard | `uv sync --locked --no-default-groups --group test` | `uv run --no-sync pytest tests/development/dashboard/` |
+| Ride inference app | `uv sync --locked --no-default-groups --group test` | `uv run --no-sync pytest tests/development/ride_forcaster_app/` |
 
 For additional pytest output, append options such as `-v` or `-q`, for example:
 
 ```bash
-uv run pytest -v tests/online_pipeline/stream_engine/
+uv run --no-sync pytest -v tests/online_pipeline/stream_engine/
 ```
 
 ## Run All Tests
 
-Install all service extras needed by the checkout, then run the default test set:
+Install the shared test group plus the Pydantic test dependency, then run the test suite:
 
 ```bash
-uv run pytest
+uv sync --locked --no-default-groups --group test-feature-store
+uv run --no-sync pytest tests/
 ```
 
-Some service extras have dependency conflicts declared in the root `pyproject.toml`. Install and run those services in separate virtual environments or Jenkins stages rather than resolving all extras in one environment.
+Runtime service extras remain separate and can conflict with each other. Install only the extra for the service you intend to run, in its own environment.
 
 ## Jenkins
 
-Use a stage per service. Install `test` plus that service's extra (where applicable), then invoke pytest on that Jenkinsfile's matching test module from the repository root. The Cassandra pipeline currently has no Python entrypoint tests because its service directory contains deployment configuration only. The batch and Spark pipelines can share batch-engine test coverage; all other Jenkinsfiles have a specific test module.
+Use a stage per service. Each pipeline installs the shared `test` group; feature-store also selects `test-feature-store` because its schema tests instantiate Pydantic models. The Cassandra pipeline currently runs the shared data-source structure tests because its service directory contains deployment configuration only. The batch and Spark pipelines share the lightweight batch path tests; all other Jenkinsfiles run their corresponding focused test module.

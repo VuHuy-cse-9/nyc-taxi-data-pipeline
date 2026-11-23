@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[3]
 import sys
 
 sys.path.insert(0, str(ROOT / "src/offline_pipeline/batch_engine"))
-from preprocess.common import filter_data_path_by_month_year
+from preprocess.path_utils import filter_data_path_by_month_year
 
 
 def test_path_filter_selects_requested_month():

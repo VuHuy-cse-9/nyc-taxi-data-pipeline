@@ -127,9 +127,12 @@ The default folder properties are:
 | `HARBOR_IMAGE` | `localhost:5000/nyc-data-platform` |
 
 Each module Jenkinsfile enables `withFolderProperties()` and reads these values
-from `env`. `HARBOR_IMAGE` is the Harbor project path. Each pipeline appends its
-own image name and tags successful builds with `1.<Jenkins build number>`. For
-example, the Cassandra pipeline publishes
+from `env`. `HARBOR_IMAGE` is the Harbor project path. The setup script also
+sets the Jenkins account in `JENKINS_USER_ID` (defaulting to `JENKINS_USER`)
+to the timezone in `JENKINS_USER_TIMEZONE` (default `Asia/Ho_Chi_Minh`). The API
+account needs Jenkins administrator permission for this setting. Each pipeline
+appends its own image name and tags successful builds with
+`1.<Jenkins build number>`. For example, the Cassandra pipeline publishes
 `localhost:5000/nyc-data-platform/data-source-cassandra:1.12`. Build numbers are
 independent per Jenkins job, so version sequences are independent per image.
 Bump the leading `1` in that module's Jenkinsfile when starting a new major
@@ -151,6 +154,8 @@ from the repository root:
 export JENKINS_URL='http://localhost:8081'
 export JENKINS_USER='your-jenkins-username'
 export JENKINS_API_TOKEN='your-jenkins-api-token'
+export JENKINS_USER_ID='your-jenkins-user-id'
+export JENKINS_USER_TIMEZONE='Asia/Ho_Chi_Minh'
 ./jenkins/create-pipelines.sh
 ```
 

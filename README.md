@@ -148,7 +148,7 @@ Use Harbor for development images that Jenkins builds and deploys on this Docker
    docker compose -f docker-compose.harbor.yaml down
    ```
 
-   This wrapper includes Harbor's generated `harbor/installer/docker-compose.yml`; keep the installer directory in place. Do not use `down -v` unless you intend to remove Harbor's named volumes.
+   `docker-compose.harbor.yaml` contains Harbor's generated v2.15.5 service stack with config paths adjusted for running it from the repository root. Keep `harbor/installer/` in place. If you upgrade Harbor or regenerate its Compose file, update this root file from the newly generated stack as well. Do not use `down -v` unless you intend to remove Harbor's named volumes.
 
    The Harbor portal is at `http://localhost:5000`. Sign in as `admin` with the password set in `harbor.yml`, then create the `nyc-data-platform` project.
 
@@ -503,7 +503,7 @@ To install Superset and its PostgreSQL and Trino connectors in a local Python
 3.10+ environment instead, use the optional dependency group:
 
 ```bash
-uv sync --extra superset
+uv sync --extra dashboard
 ```
 
 The local runtime environment file is ignored by Git. On this development

@@ -6,7 +6,7 @@
 
 ## Development Commands
 
-Install dependencies from the repository root with `uv sync --extra feast`. Start the Feast services with:
+Install dependencies from the repository root with `uv sync --extra feature-store`. Start the Feast services with:
 
 ```bash
 docker compose -f docker-compose.feast.yaml up -d --build

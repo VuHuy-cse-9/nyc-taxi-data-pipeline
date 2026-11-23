@@ -6,7 +6,7 @@
 
 ## Development Commands
 
-From the repository root, install the Spark Connect client and Airflow dependencies with `uv sync --extra spark` and build the Python-only image used by Airflow with `docker build -f src/offline_pipeline/batch_engine/Dockerfile -t doan-batch_processor:latest .`. Run pipeline stages from this directory as modules, for example:
+From the repository root, install the Spark Connect client and Airflow dependencies with `uv sync --extra batch --extra orchestrator` and build the Python-only image used by Airflow with `docker build -f src/offline_pipeline/batch_engine/Dockerfile -t doan-batch_processor:latest .`. Run pipeline stages from this directory as modules, for example:
 
 ```bash
 uv run -m ingest.ingest

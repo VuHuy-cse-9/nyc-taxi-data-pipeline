@@ -3,8 +3,8 @@
 ![](./assets/mlops2_architecture.png)
 
 # Install dependency
-uv sync --extra spark
-uv sync --extra flink
+uv sync --extra batch --extra orchestrator
+uv sync --extra stream
 
 # Streaming pipeline
 ## Start the source databases and data generators

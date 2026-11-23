@@ -16,9 +16,9 @@ This repository implements an NYC Taxi data platform organized by platform modul
 Use Python 3.9+ and UV. Install only the stack you need because the optional dependency groups conflict:
 
 ```bash
-uv sync --extra spark       # batch processing and Airflow dependencies
-uv sync --extra flink       # PyFlink streaming dependencies
-uv sync --extra feast       # Feast and feature-store dependencies
+uv sync --extra batch --extra orchestrator       # batch processing and Airflow dependencies
+uv sync --extra stream       # PyFlink streaming dependencies
+uv sync --extra feature-store       # Feast and feature-store dependencies
 docker compose -f docker-compose.development.yaml up -d
 docker compose -f docker-compose.offline.yaml up -d
 docker compose -f docker-compose.stream.yaml up -d

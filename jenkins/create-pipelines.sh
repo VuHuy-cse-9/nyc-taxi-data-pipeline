@@ -5,7 +5,7 @@ set -Eeuo pipefail
 # Required environment: JENKINS_URL, JENKINS_USER, JENKINS_API_TOKEN.
 # Optional environment: JOB_FOLDER, JOB_PREFIX, GITHUB_CREDENTIALS_ID,
 # HARBOR_CREDENTIALS_ID, HARBOR_REGISTRY_URL, HARBOR_IMAGE,
-# GITHUB_REPOSITORY, GITHUB_BRANCH.
+# GITHUB_REPOSITORY, GITHUB_BRANCH, JENKINS_USER_ID, JENKINS_USER_TIMEZONE.
 
 : "${JENKINS_URL:?Set JENKINS_URL, for example http://localhost:8081}"
 : "${JENKINS_USER:?Set JENKINS_USER to your Jenkins username}"
@@ -16,9 +16,11 @@ JOB_PREFIX="${JOB_PREFIX:-}"
 GITHUB_CREDENTIALS_ID="${GITHUB_CREDENTIALS_ID:-github-dataplatform-personal-access-token}"
 HARBOR_CREDENTIALS_ID="${HARBOR_CREDENTIALS_ID:-nyc-data-platform-harbor-access-token}"
 HARBOR_REGISTRY_URL="${HARBOR_REGISTRY_URL:-http://localhost:5000}"
-HARBOR_IMAGE="${HARBOR_IMAGE:-localhost:5000/nyc-data-platform/nyc-data-platform}"
+HARBOR_IMAGE="${HARBOR_IMAGE:-localhost:5000/nyc-data-platform}"
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git}"
 GITHUB_BRANCH="${GITHUB_BRANCH:-main}"
+JENKINS_USER_ID="${JENKINS_USER_ID:-$JENKINS_USER}"
+JENKINS_USER_TIMEZONE="${JENKINS_USER_TIMEZONE:-Asia/Ho_Chi_Minh}"
 JENKINS_URL="${JENKINS_URL%/}"
 
 for value in "$JOB_FOLDER" "$GITHUB_BRANCH"; do
@@ -29,6 +31,10 @@ for value in "$JOB_FOLDER" "$GITHUB_BRANCH"; do
 done
 if [[ -n "$JOB_PREFIX" && ! "$JOB_PREFIX" =~ ^[A-Za-z0-9._-]+$ ]]; then
     printf 'Unsupported characters in job prefix: %s\n' "$JOB_PREFIX" >&2
+    exit 2
+fi
+if ! python3 -c 'from zoneinfo import ZoneInfo; import sys; ZoneInfo(sys.argv[1])' "$JENKINS_USER_TIMEZONE" 2>/dev/null; then
+    printf 'Unknown IANA timezone: %s\n' "$JENKINS_USER_TIMEZONE" >&2
     exit 2
 fi
 
@@ -169,6 +175,50 @@ if [[ "$folder_status" != '200' ]]; then
     exit 1
 fi
 printf 'Updated shared properties on folder: %s\n' "$JOB_FOLDER"
+
+# Persist the Jenkins account's display timezone along with the folder setup.
+TIMEZONE_USER_ID="$JENKINS_USER_ID" \
+TIMEZONE_NAME="$JENKINS_USER_TIMEZONE" \
+python3 - "$WORK_DIR/set-user-timezone.groovy" <<'PYTIMEZONE'
+import json
+import os
+import sys
+from pathlib import Path
+
+user_id = json.dumps(os.environ["TIMEZONE_USER_ID"])
+timezone = json.dumps(os.environ["TIMEZONE_NAME"])
+script = "\n".join([
+    f"def account = hudson.model.User.get({user_id})",
+    "def property = account.getProperty(hudson.model.TimeZoneProperty.class)",
+    "if (property == null) {",
+    f"    property = new hudson.model.TimeZoneProperty({timezone})",
+    "} else {",
+    f"    property.setTimeZoneName({timezone})",
+    "}",
+    "account.addProperty(property)",
+    'println("user=" + account.getId() + "; timezone=" + account.getProperty(hudson.model.TimeZoneProperty.class).getTimeZoneName())',
+    "",
+])
+Path(sys.argv[1]).write_text(script)
+PYTIMEZONE
+
+timezone_curl_args=(--silent --show-error --output "$WORK_DIR/timezone-response" --write-out '%{http_code}'
+    --data-urlencode "script@$WORK_DIR/set-user-timezone.groovy")
+if [[ -n "$CRUMB_HEADER" ]]; then
+    timezone_curl_args+=(--header "$CRUMB_HEADER")
+fi
+timezone_status="$(curl "${AUTH_ARGS[@]}" "${timezone_curl_args[@]}" "$JENKINS_URL/scriptText")"
+if [[ "$timezone_status" != '200' ]] || ! python3 - "$WORK_DIR/timezone-response" "$JENKINS_USER_TIMEZONE" <<'PYVERIFY'
+from pathlib import Path
+import sys
+sys.exit(0 if f"timezone={sys.argv[2]}" in Path(sys.argv[1]).read_text() else 1)
+PYVERIFY
+then
+    printf 'Failed to set Jenkins user timezone to %s (HTTP %s):\n' "$JENKINS_USER_TIMEZONE" "$timezone_status" >&2
+    cat "$WORK_DIR/timezone-response" >&2
+    exit 1
+fi
+printf 'Set Jenkins user timezone for %s: %s\n' "$JENKINS_USER_ID" "$JENKINS_USER_TIMEZONE"
 
 for pipeline in "${PIPELINES[@]}"; do
     job_suffix="${pipeline%%|*}"

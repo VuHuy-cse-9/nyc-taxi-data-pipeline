@@ -1,11 +1,10 @@
-from typing import List  # noqa: UP035
-
 import pyspark.sql.functions as F
 from commons.logging import logger
 from configs.config import settings
 from database.minio_client import create_minio_client
 from pyspark.sql import DataFrame, SparkSession
 from schemas.models import PaymentType
+from preprocess.path_utils import filter_data_path_by_month_year
 
 
 def transform_ts_to_asia_timezone(column_name: str) ->F.Column:
@@ -62,11 +61,6 @@ def write_preprocessed_data(df: DataFrame, dataset: str, month: int, year: int):
     )
 
 
-def filter_data_path_by_month_year(obj_paths: List[str], month: int, year: int):
-    for path in obj_paths:
-        if f"{year}-{month:02d}" in path:
-            return path
-    raise Exception(f"No file found for month {month} and year {year}.")
     
 
 def ingest_data(spark: SparkSession, dataset: str, month: int, year: int):

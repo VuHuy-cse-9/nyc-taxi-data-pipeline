@@ -6,7 +6,7 @@
 
 ## Development Commands
 
-Install the streaming environment from the repository root with `uv sync --extra flink`. Start Kafka, Debezium, Connect, and Flink using `docker compose -f docker-compose.stream.yaml up -d`. From this directory, package submitted dependencies and run the job:
+Install the streaming environment from the repository root with `uv sync --extra stream`. Start Kafka, Debezium, Connect, and Flink using `docker compose -f docker-compose.stream.yaml up -d`. From this directory, package submitted dependencies and run the job:
 
 ```bash
 zip -r deps.zip parsers preprocess schemas.py online_feat.py jar_paths.py
