@@ -124,10 +124,16 @@ The default folder properties are:
 | `GITHUB_BRANCH` | `main` |
 | `HARBOR_CREDENTIALS_ID` | `nyc-data-platform-harbor-access-token` |
 | `HARBOR_REGISTRY_URL` | `http://localhost:5000` |
-| `HARBOR_IMAGE` | `localhost:5000/nyc-data-platform/nyc-data-platform` |
+| `HARBOR_IMAGE` | `localhost:5000/nyc-data-platform` |
 
 Each module Jenkinsfile enables `withFolderProperties()` and reads these values
-from `env`. To override a default for one setup, export the variable before
+from `env`. `HARBOR_IMAGE` is the Harbor project path. Each pipeline appends its
+own image name and tags successful builds with `1.<Jenkins build number>`. For
+example, the Cassandra pipeline publishes
+`localhost:5000/nyc-data-platform/data-source-cassandra:1.12`. Build numbers are
+independent per Jenkins job, so version sequences are independent per image.
+Bump the leading `1` in that module's Jenkinsfile when starting a new major
+image version. To override a default for one setup, export the variable before
 running the script. For example:
 
 ```bash
@@ -135,7 +141,7 @@ export GITHUB_CREDENTIALS_ID='github-dataplatform-personal-access-token'
 export GITHUB_BRANCH='main'
 export HARBOR_CREDENTIALS_ID='nyc-data-platform-harbor-access-token'
 export HARBOR_REGISTRY_URL='http://localhost:5000'
-export HARBOR_IMAGE='localhost:5000/nyc-data-platform/nyc-data-platform'
+export HARBOR_IMAGE='localhost:5000/nyc-data-platform'
 ```
 
 Set the Jenkins API connection values in the current shell, then run the script
