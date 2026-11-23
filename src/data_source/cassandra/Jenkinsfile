@@ -23,8 +23,8 @@ pipeline {
 
         stage('Pytest') {
             steps {
-                sh 'uv sync --extra test'
-                sh 'uv run pytest tests/data_source/test_generator_logic.py'
+                sh 'uv sync --locked --no-default-groups --no-install-project --group test'
+                sh 'uv run --no-sync pytest tests/data_source/test_generator_logic.py'
             }
         }
 

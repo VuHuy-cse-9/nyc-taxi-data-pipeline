@@ -23,8 +23,8 @@ pipeline {
 
         stage('Pytest') {
             steps {
-                sh 'uv sync --extra test'
-                sh 'uv run pytest tests/data_source/test_generator_logic.py'
+                sh 'uv sync --locked --no-default-groups --no-install-project --group test'
+                sh 'uv run --no-sync pytest tests/data_source/test_generator_logic.py'
             }
         }
 
@@ -41,12 +41,12 @@ pipeline {
             }
             steps {
                 script {
-                    def commitTag = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
-                    def imageTag = 'data-source-fhvhv-generator-' + commitTag
+                    def imageName = 'data-source-fhvhv-generator'
+                    def imageTag = "1.${env.BUILD_NUMBER}"
 
                     docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
                         def image = docker.build(
-                            "${env.HARBOR_IMAGE}:${imageTag}",
+                            "${env.HARBOR_IMAGE}/${imageName}:${imageTag}",
                             '-f src/data_source/generator/datasource3/Dockerfile src/data_source/generator/datasource3'
                         )
                         image.push()
