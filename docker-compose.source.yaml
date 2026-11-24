@@ -1,6 +1,9 @@
 networks:
   doan_nyc_network:
     external: true
+  k3d_data_platform_network:
+    external: true
+    name: k3d-data-platform-cluster
 
 services:
   green_taxi_datasource:
@@ -13,6 +16,11 @@ services:
       - POSTGRES_DB=${DATASOURCE1_DB:?Set DATASOURCE1_DB in .env}
       - POSTGRES_USER=${DATASOURCE1_USER:?Set DATASOURCE1_USER in .env}
       - POSTGRES_PASSWORD=${DATASOURCE1_PASSWORD:?Set DATASOURCE1_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     networks:
       - doan_nyc_network
 
@@ -26,6 +34,7 @@ services:
       - 9042:9042
     networks:
       - doan_nyc_network
+      - k3d_data_platform_network
     healthcheck:
       test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES' 127.0.0.1 9042 || exit 1"]
       interval: 30s
@@ -43,12 +52,13 @@ services:
       - mongod
       - --config
       - /etc/mongod.conf
-      - --replSetMember=fhvhv_taxi_datasource:27017
+      - --replSet
+      - rs0
     volumes:
       - mongodb_data:/data/db
       - ./src/data_source/mongodb/mongod.conf:/etc/mongod.conf:ro
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "if (!db.hello().isWritablePrimary) quit(1)"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "if (db.adminCommand('ping').ok !== 1) quit(1)"]
       interval: 10s
       timeout: 10s
       retries: 10
@@ -56,8 +66,22 @@ services:
     networks:
       doan_nyc_network:
         aliases:
-          # Keep persisted rs0 configurations reachable until they are reconfigured.
+          # Retain compatibility with volumes initialized with this old alias.
           - datasource3
+
+  mongo_replica_set_init:
+    image: mongodb/mongodb-community-server:7.0.30-ubi9
+    environment:
+      MONGO_REPLICA_ADVERTISED_HOST: ${K8S_SOURCE_DB_HOST:?Set K8S_SOURCE_DB_HOST in .env to an address reachable from Kubernetes}
+    entrypoint: ["mongosh", "mongodb://fhvhv_taxi_datasource:27017/admin", "--file", "/init-replica-set.js"]
+    volumes:
+      - ./src/data_source/mongodb/init-replica-set.js:/init-replica-set.js:ro
+    networks:
+      - doan_nyc_network
+    depends_on:
+      fhvhv_taxi_datasource:
+        condition: service_healthy
+    restart: "no"
 
   # GENERATOR
   green_taxi_generator:
@@ -80,7 +104,8 @@ services:
     build:
       context: ./src/data_source/generator/datasource2
     environment:
-        DATASOURCE2_HOST: yellow_taxi_datasource
+      DATASOURCE2_HOST: yellow_taxi_datasource
+      RESET_CASSANDRA_TABLE: ${RESET_CASSANDRA_TABLE:-false}
     volumes:
       - ./datasets:/data
     networks:
@@ -99,8 +124,30 @@ services:
     networks:
       - doan_nyc_network
     depends_on:
-      fhvhv_taxi_datasource:
+      mongo_replica_set_init:
+        condition: service_completed_successfully
+
+  debezium_source_connectors:
+    build:
+      context: ./src/online_pipeline/debezium
+    entrypoint: ["python", "/app/submit_source_connectors.py"]
+    environment:
+      DEBEZIUM_CONNECT_URL: http://host.docker.internal:8080
+      DEBEZIUM_CONNECT_HOST: debezium-connect.localhost
+      K8S_SOURCE_DB_HOST: ${K8S_SOURCE_DB_HOST:?Set K8S_SOURCE_DB_HOST in .env to an address reachable from Kubernetes}
+      DATASOURCE1_DB: ${DATASOURCE1_DB:?Set DATASOURCE1_DB in .env}
+      DATASOURCE1_USER: ${DATASOURCE1_USER:?Set DATASOURCE1_USER in .env}
+      DATASOURCE1_PASSWORD: ${DATASOURCE1_PASSWORD:?Set DATASOURCE1_PASSWORD in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - doan_nyc_network
+    depends_on:
+      green_taxi_datasource:
         condition: service_healthy
+      mongo_replica_set_init:
+        condition: service_completed_successfully
+    restart: "no"
 
 volumes:
   cassandra_data:

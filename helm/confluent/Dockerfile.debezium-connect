@@ -1,0 +1,5 @@
+FROM confluentinc/cp-server-connect:7.9.2
+
+# These connector JARs are local project assets and are intentionally not
+# committed. Build this image after restoring assets/jars/debezium_plugins.
+COPY assets/jars/debezium_plugins/ /kafka/connect/plugins/

@@ -1,0 +1,38 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: confluent-http
+  namespace: confluent
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: control-center.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: controlcenter
+                port:
+                  number: 9021
+    - host: schema-registry.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: schemaregistry
+                port:
+                  number: 8081
+    - host: kafka-connect.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: connect
+                port:
+                  number: 8083

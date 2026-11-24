@@ -3,11 +3,17 @@
 # Start Cassandra in the background
 sh /opt/cassandra/bin/cassandra -f &
 
-while ! grep -q "Startup complete" /opt/cassandra/logs/system.log
+until cqlsh 127.0.0.1 9042 -e 'DESCRIBE KEYSPACES' >/dev/null 2>&1
 do
-  echo "Waiting for Cassandra to start..."
-  sleep 1
-done;
+  echo "Waiting for Cassandra CQL to become ready..."
+  sleep 2
+done
+
+# Render the Kafka bootstrap endpoint for this deployment. The default matches
+# the k3d cluster's CFK NodePort listener; Compose can override it if needed.
+KAFKA_PRODUCER_BOOTSTRAP_SERVERS=${KAFKA_PRODUCER_BOOTSTRAP_SERVERS:-k3d-data-platform-cluster-server-0:30000}
+sed "s|^kafka.producer.bootstrap.servers=.*|kafka.producer.bootstrap.servers=$KAFKA_PRODUCER_BOOTSTRAP_SERVERS|" \
+  "$DEBEZIUM_HOME/config.properties" > "$DEBEZIUM_HOME/config.runtime.properties"
 
 # Run Cassandra Connector
 java -Dlog4j.debug \
@@ -29,4 +35,4 @@ java -Dlog4j.debug \
      --add-opens=java.base/sun.nio.ch=ALL-UNNAMED \
      --add-opens jdk.management/com.sun.management.internal=ALL-UNNAMED \
      --add-opens=java.base/java.io=ALL-UNNAMED \
-     -jar $DEBEZIUM_HOME/debezium-connector-cassandra.jar $DEBEZIUM_HOME/config.properties
+     -jar $DEBEZIUM_HOME/debezium-connector-cassandra.jar $DEBEZIUM_HOME/config.runtime.properties

@@ -79,7 +79,9 @@ def main():
     session = init_connection()
     print("Creating keyspace and table...")
     session.execute(CREATE_KEYSPACE)
-    session.execute(DROP_TABLE)
+    if os.getenv("RESET_CASSANDRA_TABLE", "false").lower() in {"1", "true", "yes"}:
+        logger.warning("RESET_CASSANDRA_TABLE is enabled; dropping default.yellow_taxi")
+        session.execute(DROP_TABLE)
     time.sleep(2)  # Wait for keyspace to be fully created
     session.execute(CREATE_TABLE)
     print("Inserting sample records...")
