@@ -1,0 +1,60 @@
+nameOverride: ""
+fullnameOverride: ""
+image:
+  repository: feast-feature-server
+  tag: latest
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+replicaCount:
+  online: 1
+  offline: 1
+env:
+  FEAST_REPO_PATH: /app/feature_repo
+  FEAST_PROJECT: nyc_taxi
+  FEAST_PROVIDER: local
+  FEAST_REGISTRY_TYPE: sql
+  FEAST_OFFLINE_STORE_TYPE: postgres
+  DATAMART_ENDPOINT: datamart-db
+  DATAMART_PORT: "5432"
+  DATAMART_SCHEMA: public
+  DATAMART_SSLMODE: disable
+  FEAST_ONLINE_STORE_TYPE: redis
+  FEAST_ONLINE_STORE: feast-redis:6379
+  FEAST_KEY_TTL_SECONDS: "31536000"
+envFrom: []
+online:
+  port: 6566
+  service:
+    port: 6566
+offline:
+  port: 8815
+  service:
+    port: 8815
+metrics:
+  enabled: true
+  port: 8000
+  serviceMonitor:
+    enabled: false
+    additionalLabels: {}
+    interval: 30s
+    scrapeTimeout: 10s
+    path: /metrics
+service:
+  type: ClusterIP
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  online:
+    host: feast-online.local
+    path: /
+    pathType: Prefix
+  offline:
+    host: feast-offline.local
+    path: /
+    pathType: Prefix
+  tls: []
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
