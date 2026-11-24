@@ -1,0 +1,80 @@
+# Trino Helm Chart Notes
+
+This directory contains a small wrapper chart around the official Trino
+community chart. Keep project-specific configuration here; do not edit the
+upstream dependency templates under `charts/trino-1.40.0.tgz`.
+
+## Chart and Compose mapping
+
+- `Chart.yaml` pins upstream chart `trino` 1.40.0, whose application version is
+  Trino 476. Keep the app version aligned with `docker-compose.development.yaml`
+  unless the project intentionally upgrades Trino.
+- `values-k3d.yaml` is the local k3d profile. It runs a coordinator-only cluster
+  and enables work on the coordinator, matching the Compose single-node setup.
+- The catalog set mirrors Compose: `datamart`, `dwh`, `silver`, and `cassandra`.
+  Keep names and connector properties consistent with
+  `src/development/trino/catalog/`.
+- Datamart uses the Kubernetes service
+  `datamart-postgres.data-platform.svc.cluster.local:5432`.
+- MinIO, Hive Metastore, and Cassandra use the Docker host LAN address and
+  Compose-published ports in `values-k3d.yaml`. Update these when the host or
+  port mappings change. Do not use Compose-only DNS names from a Kubernetes pod.
+- Superset's k3d values should use
+  `trino.trino.svc.cluster.local:8080`. Upgrade Superset after Trino is
+  available to apply that connection setting.
+
+## Secrets
+
+`create-secrets.sh` sources the repository root `.env` and creates the
+`trino-catalog-credentials` Secret in the chosen namespace. Required variables
+are `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `DATAMART_DB`, `DATAMART_USER`, and
+`DATAMART_PASSWORD`.
+
+Keep credentials in that Kubernetes Secret. Do not put credential values in
+`values-k3d.yaml`, catalog ConfigMaps, templates, documentation, or command-line
+Helm `--set` arguments. The catalog files should refer to credential
+environment variables through Trino's `${ENV:NAME}` substitution.
+
+## Ingress and metrics
+
+- The ingress is exposed through the existing `nginx` IngressClass at
+  `trino.localhost`; the local k3d mapping serves it on port 8080.
+- The chart's JMX exporter sidecar and coordinator ServiceMonitor are enabled.
+  Keep the ServiceMonitor label `release: prometheus-stack`, which matches this
+  repository's Prometheus selector. Worker monitoring is disabled because the
+  profile runs no workers.
+
+## Dependency and deployment workflow
+
+From the repository root:
+
+```bash
+helm dependency update helm/trino
+./helm/trino/create-secrets.sh trino
+helm upgrade --install trino helm/trino \
+  --namespace trino --create-namespace \
+  -f helm/trino/values-k3d.yaml \
+  --wait --timeout 15m
+```
+
+The dependency lock and archive in `Chart.lock` and `charts/` should stay aligned
+with `Chart.yaml`. Do not replace the pinned dependency with a floating version.
+
+Before deploying, check the target context, available disk, and the external
+services used by the catalogs. This k3d kubelet needs at least 15% free image
+and node filesystem space (5% hard threshold plus 10% minimum reclaim). A Trino
+image pull can cause node disk pressure and evictions when that headroom is
+missing. Expand Docker storage or clean unused images before installing; do not
+work around disk pressure with a pod toleration.
+
+To inspect rendered resources without applying them:
+
+```bash
+helm template trino helm/trino \
+  --namespace trino \
+  -f helm/trino/values-k3d.yaml
+```
+
+After deployment, check pod and ingress status, the ServiceMonitor, and the
+catalog list with the commands in `README.md`. A Helm template render does not
+confirm that the external Compose dependencies are reachable from the cluster.

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: nyc-taxi-trino
+version: 0.1.0
+appVersion: "476"
+description: NYC Taxi Trino deployment using the upstream Trino chart
+
+dependencies:
+  - name: trino
+    version: 1.40.0
+    repository: https://trinodb.github.io/charts/
