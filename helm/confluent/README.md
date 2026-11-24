@@ -82,7 +82,7 @@ before exposing them outside the developer cluster.
 | `zookeeper` 7.9.2; client port 2181; tick 2000 ms | CFK `Zookeeper` 7.9.2, one replica, internal service. CFK defaults are used for the remaining server settings. |
 | `broker` `cp-server:7.9.2`; broker id 1; replication factors 1; metrics reporter enabled | CFK `Kafka` 7.9.2, one replica, ZooKeeper dependency, metric reporter, and single-replica topic/log overrides. Broker identity is assigned by CFK. |
 | `schema-registry` 7.9.2 on 8081 | CFK `SchemaRegistry`, internal service plus nginx ingress. It uses Kafka through the CFK-managed internal listener. |
-| `connect` 7.9.2, JSON converters, schemas enabled, worker topics, plugin path `/etc/kafka-connect/jars` | CFK `Connect`; worker settings are retained. The Compose bind-mounted plugin directory is host-local and cannot be mounted into Kubernetes pods. Build and push a custom Connect image containing `assets/jars/connect_plugins`, then change `spec.image.application` and retain the configured plugin path before deploying connectors. |
+| `connect` 7.9.2, JSON converters, schemas enabled, worker topics, plugin path `/etc/kafka-connect/jars` | CFK `Connect`; worker settings are retained. `Dockerfile.kafka-connect-jdbc` packages the ignored local Confluent JDBC sink and PostgreSQL driver JARs so the existing `online-feature-sink` configuration can run in Kubernetes. |
 | `control-center` 7.9.2; Connect and Schema Registry links; replication factor 1 | CFK `ControlCenter`, internal dependencies, persistent volume, and nginx ingress. |
 | `kafka-clean-topic-init` | Three CFK `KafkaTopic` resources with one partition and one replica. |
 | `debezium` Connect 3.0.0.Final and `debezium-ui` 2.2 | The official Debezium Server operator chart, the Connect 3.0.0.Final worker, and the nginx REST ingress are described in `helm/debezium/`. The Connect worker contains PostgreSQL and MongoDB plugins; source connector registration is performed by `docker-compose.source.yaml`. The UI remains a separate Deployment in `confluent`. |
@@ -119,6 +119,37 @@ docker push YOUR_REGISTRY/nyc-data-platform/debezium-connect:7.9.2
 
 Then set `spec.image.application` on the `debezium` Connect resource to that
 image and configure a namespace image pull secret when the registry is private.
+
+To build and import the Confluent JDBC sink image used by the `connect` worker,
+run from the repository root after restoring the ignored JDBC plugin artifacts:
+
+```bash
+docker build -f helm/confluent/Dockerfile.kafka-connect-jdbc \
+  -t nyc-taxi-cp-server-connect:7.9.2-jdbc .
+k3d image import nyc-taxi-cp-server-connect:7.9.2-jdbc \
+  --cluster data-platform-cluster
+kubectl apply -f helm/confluent/platform.yaml
+kubectl apply -f helm/confluent/topics.yaml
+```
+
+The existing `src/online_pipeline/debezium/postgresql_sink.json` is submitted
+to the CFK `connect` worker through `http://kafka-connect.localhost:8080`.
+When rendering that template for Kubernetes, set `DATAMART_ENDPOINT` to the
+host LAN address reachable from the Connect pod (the checked host uses the
+same address as `K8S_SOURCE_DB_HOST`) and retain the datamart port from `.env`.
+The Compose-only hostname `datamart_db` does not resolve inside Kubernetes.
+Keep datamart credentials in the ignored `.env`; the rendered connector config
+is stored in Kafka Connect's config topic, which is plaintext in this local
+development setup.
+
+Check the registered connector and its source topic with:
+
+```bash
+curl -H 'Host: kafka-connect.localhost' \
+  http://localhost:8080/connectors/online-feature-sink/status
+kubectl exec -n confluent kafka-0 -- bash -lc \
+  'kafka-get-offsets --bootstrap-server kafka.confluent.svc.cluster.local:9071 --topic online-feature --time -1'
+```
 
 To use Harbor/private images, create an image pull secret in `confluent` and
 reference it using CFK's `spec.image.pullSecretRef`; do not commit credentials.

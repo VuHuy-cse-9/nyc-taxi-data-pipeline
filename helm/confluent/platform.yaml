@@ -143,7 +143,7 @@ metadata:
 spec:
   replicas: 1
   image:
-    application: confluentinc/cp-server-connect:7.9.2
+    application: nyc-taxi-cp-server-connect:7.9.2-jdbc
     init: confluentinc/confluent-init-container:3.4.0
   dependencies:
     kafka:
