@@ -1,0 +1,221 @@
+# ECK-managed Elasticsearch, Kibana, Filebeat, and Logstash.
+# Filebeat reads container logs from each node and sends them to Logstash.
+
+eck-elasticsearch:
+  enabled: true
+  fullnameOverride: elasticsearch
+  version: 9.5.6
+  auth:
+    roles:
+      - secretName: elk-stack-logstash-roles
+  extraObjects:
+    - |
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: elk-stack-logstash-roles
+      stringData:
+        roles.yml: |-
+          eck_logstash_user_role:
+            cluster: [ "monitor", "manage_ilm", "read_ilm", "manage_logstash_pipelines", "manage_index_templates", "cluster:admin/ingest/pipeline/get" ]
+            indices:
+              - names: [ "kubernetes-logs-*", "logstash", "logstash-*", "ecs-logstash", "ecs-logstash-*", "logs-*", "metrics-*", "synthetics-*", "traces-*" ]
+                privileges: [ "manage", "write", "create_index", "read", "view_index_metadata" ]
+  nodeSets:
+    - name: default
+      count: 1
+      config:
+        # Allows running without setting vm.max_map_count on every Kubernetes node.
+        # For production, set vm.max_map_count=262144 on nodes and remove this setting.
+        node.store.allow_mmap: false
+      podTemplate:
+        spec:
+          containers:
+            - name: elasticsearch
+              resources:
+                requests:
+                  memory: 2Gi
+                limits:
+                  memory: 2Gi
+      volumeClaimTemplates:
+        - metadata:
+            name: elasticsearch-data
+          spec:
+            accessModes:
+              - ReadWriteOnce
+            resources:
+              requests:
+                storage: 10Gi
+            # Set this if your cluster has no default StorageClass.
+            # storageClassName: your-storage-class
+
+eck-kibana:
+  enabled: true
+  version: 9.5.6
+  count: 1
+  elasticsearchRef:
+    name: elasticsearch
+  config:
+    server:
+      publicBaseUrl: http://kibana.localhost:8080
+    # The local k3d ingress is HTTP. Use HTTPS and remove this override outside
+    # this localhost-only development setup.
+    xpack.security.secureCookies: false
+  http:
+    tls:
+      selfSignedCertificate:
+        # HTTP is restricted to the localhost-only development ingress.
+        disabled: true
+  podTemplate:
+    spec:
+      containers:
+        - name: kibana
+          resources:
+            requests:
+              cpu: 1
+              memory: 4Gi
+            limits:
+              cpu: 2
+              memory: 4Gi
+  ingress:
+    enabled: true
+    className: nginx
+    pathType: Prefix
+    hosts:
+      - host: kibana.localhost
+        path: /
+
+eck-beats:
+  enabled: true
+  version: 9.5.6
+  type: filebeat
+  daemonSet:
+    podTemplate:
+      spec:
+        serviceAccountName: elk-stack-filebeat
+        automountServiceAccountToken: true
+        securityContext:
+          runAsUser: 0
+        containers:
+          - name: filebeat
+            env:
+              - name: NODE_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: spec.nodeName
+            volumeMounts:
+              - name: varlogcontainers
+                mountPath: /var/log/containers
+                readOnly: true
+              - name: varlogpods
+                mountPath: /var/log/pods
+                readOnly: true
+              - name: beat-data
+                mountPath: /usr/share/filebeat/data
+        volumes:
+          - name: varlogcontainers
+            hostPath:
+              path: /var/log/containers
+              type: Directory
+          - name: varlogpods
+            hostPath:
+              path: /var/log/pods
+              type: Directory
+          - name: beat-data
+            emptyDir: {}
+  config:
+    filebeat.inputs:
+      - type: filestream
+        id: kubernetes-container-logs
+        paths:
+          - /var/log/containers/*.log
+        prospector.scanner.symlinks: true
+        parsers:
+          - container:
+              format: auto
+              stream: all
+    processors:
+      - add_host_metadata: {}
+      - add_kubernetes_metadata:
+          host: ${NODE_NAME}
+    output.logstash:
+      hosts:
+        - logstash-ls-beats-ls-beats:5044
+  serviceAccount:
+    name: elk-stack-filebeat
+  clusterRole:
+    name: elk-stack-filebeat
+    rules:
+      - apiGroups: [""]
+        resources:
+          - namespaces
+          - pods
+          - nodes
+        verbs:
+          - get
+          - list
+          - watch
+  clusterRoleBinding:
+    name: elk-stack-filebeat
+    subjects:
+      - kind: ServiceAccount
+        name: elk-stack-filebeat
+    roleRef:
+      kind: ClusterRole
+      name: elk-stack-filebeat
+      apiGroup: rbac.authorization.k8s.io
+
+eck-logstash:
+  enabled: true
+  version: 9.5.6
+  fullnameOverride: logstash-ls-beats
+  count: 1
+  elasticsearchRefs:
+    - clusterName: eck
+      name: elasticsearch
+  pipelines:
+    - pipeline.id: main
+      config.string: |
+        input {
+          beats {
+            port => 5044
+          }
+        }
+        filter {
+          grok {
+            match => {
+              "[log][file][path]" => "/var/log/containers/%{DATA:[kubernetes][pod][name]}_%{DATA:[kubernetes][namespace]}_%{DATA:[kubernetes][container][name]}-%{DATA:[container][id]}.log"
+            }
+          }
+          grok {
+            match => {
+              "message" => [
+                "(?i)(?:^|[[:space:]])level[=:][[:space:]]*\"?%{LOGLEVEL:[log][level]}",
+                "(?i)\\b%{LOGLEVEL:[log][level]}\\b"
+              ]
+            }
+            break_on_match => true
+          }
+        }
+        output {
+          elasticsearch {
+            hosts => [ "${ECK_ES_HOSTS}" ]
+            user => "${ECK_ES_USER}"
+            password => "${ECK_ES_PASSWORD}"
+            ssl_certificate_authorities => "${ECK_ES_SSL_CERTIFICATE_AUTHORITY}"
+            index => "kubernetes-logs-%{+YYYY.MM.dd}"
+            data_stream => false
+            ilm_enabled => false
+            manage_template => false
+          }
+        }
+  services:
+    - name: beats
+      service:
+        spec:
+          type: ClusterIP
+          ports:
+            - port: 5044
+              name: beats
+              protocol: TCP
+              targetPort: 5044
