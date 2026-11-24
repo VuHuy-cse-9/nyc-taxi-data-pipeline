@@ -1,0 +1,209 @@
+# Local k3d deployment using the upstream Airflow 3.1.7 chart/image.
+# Replace the CHANGE_ME values at install time; do not use these placeholders.
+defaultAirflowRepository: apache/airflow
+defaultAirflowTag: "3.1.7"
+airflowVersion: "3.1.7"
+
+executor: KubernetesExecutor
+allowPodLaunching: true
+multiNamespaceMode: false
+imagePullSecrets:
+  - name: harbor-image-pull
+
+ingress:
+  apiServer:
+    enabled: true
+    ingressClassName: nginx
+    path: /
+    pathType: Prefix
+    hosts:
+      - name: airflow.localhost
+        tls:
+          enabled: false
+
+# The k3d cluster already has a local-path StorageClass.
+postgresql:
+  enabled: true
+  auth:
+    username: airflow
+    password: CHANGE_ME_DB_PASSWORD
+    database: airflow
+    postgresPassword: CHANGE_ME_DB_PASSWORD
+  primary:
+    persistence:
+      enabled: true
+      storageClass: local-path
+      size: 8Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+data:
+  metadataConnection:
+    user: airflow
+    pass: CHANGE_ME_DB_PASSWORD
+    protocol: postgresql
+    host: ~ # The chart selects its PostgreSQL subchart service.
+    port: 5432
+    db: airflow
+
+# Redis and static Celery workers are not needed with KubernetesExecutor.
+redis:
+  enabled: false
+workers:
+  celery:
+    # KubernetesExecutor task pods use the worker service account from the
+    # chart's default pod template, even when no Celery workers run.
+    enableDefault: true
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  serviceAccount:
+    create: true
+
+flower:
+  enabled: false
+statsd:
+  enabled: false
+
+apiServer:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+scheduler:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+dagProcessor:
+  enabled: true
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+triggerer:
+  enabled: true
+  replicas: 1
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+migrateDatabaseJob:
+  useHelmHooks: false
+  applyCustomEnv: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+createUserJob:
+  enabled: true
+  useHelmHooks: false
+  applyCustomEnv: false
+  # Keep the UI credentials in a Kubernetes Secret and sync the password into
+  # Airflow's metadata database whenever this job runs.
+  command:
+    - bash
+    - -c
+  args:
+    - >-
+      airflow users reset-password
+      --username "$AIRFLOW_ADMIN_USERNAME"
+      --password "$AIRFLOW_ADMIN_PASSWORD"
+      || airflow users create
+      --username "$AIRFLOW_ADMIN_USERNAME"
+      --firstname Airflow
+      --lastname Admin
+      --role Admin
+      --email airflow@example.com
+      --password "$AIRFLOW_ADMIN_PASSWORD"
+  env:
+    - name: AIRFLOW_ADMIN_USERNAME
+      valueFrom:
+        secretKeyRef:
+          name: airflow-login
+          key: username
+    - name: AIRFLOW_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: airflow-login
+          key: password
+  defaultUser:
+    role: Admin
+    username: airflow
+    email: airflow@example.com
+    firstName: Airflow
+    lastName: Admin
+    password: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+dags:
+  gitSync:
+    enabled: false
+
+# Local k3d uses a ConfigMap because this repository is private and must not
+# require Git credentials in Helm values. Populate it from dags/kubernetes.
+volumes:
+  - name: airflow-kubernetes-dags
+    emptyDir: {}
+  - name: airflow-kubernetes-dag-files
+    configMap:
+      name: airflow-kubernetes-dags
+volumeMounts:
+  - name: airflow-kubernetes-dags
+    mountPath: /opt/airflow/local-dags
+  - name: airflow-kubernetes-dag-files
+    mountPath: /opt/airflow/local-dags/taxi_batch_pod_dags.py
+    subPath: taxi_batch_pod_dags.py
+    readOnly: true
+  - name: airflow-kubernetes-dag-files
+    mountPath: /opt/airflow/local-dags/team_a_dashboard_pod_dag.py
+    subPath: team_a_dashboard_pod_dag.py
+    readOnly: true
+
+logs:
+  persistence:
+    enabled: false
+
+config:
+  core:
+    auth_manager: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    dags_folder: /opt/airflow/local-dags

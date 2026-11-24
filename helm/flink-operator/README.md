@@ -1,0 +1,52 @@
+# Flink Kubernetes Operator
+
+This Helm release installs the Apache Flink Kubernetes Operator 1.16.0 and
+creates four operator-managed Flink 2.2 Python applications. They consume the
+existing raw CDC topics (`raw.datasource3.fhvhv_taxi`,
+`raw.public.green_taxi`, and `raw.default.yellow_taxi`), write normalized rows
+to `clean.fhvhv_taxi`, `clean.green_taxi`, and `clean.yellow_taxi`, and then
+write online aggregates to `online-feature`.
+
+The upstream operator chart is vendored from Apache's
+[`release-1.16.0` chart source](https://github.com/apache/flink-kubernetes-operator/tree/release-1.16.0/helm/flink-kubernetes-operator)
+under `charts/flink-kubernetes-operator` so installs do not depend on the
+downloads.apache.org chart index. Build the image from the repository root and
+push it to the registry reachable by Kubernetes before installing the chart:
+
+```bash
+docker build -f src/online_pipeline/stream_engine/Dockerfile.kubernetes \
+  -t localhost:5000/nyc-data-platform/online-flink-k8s:1.2 .
+docker push localhost:5000/nyc-data-platform/online-flink-k8s:1.2
+
+kubectl create namespace flink --dry-run=client -o yaml | kubectl apply -f -
+kubectl get secret harbor-image-pull -n airflow -o yaml \
+  | sed 's/namespace: airflow/namespace: flink/' \
+  | kubectl apply -f -
+helm upgrade --install taxi-streaming helm/flink-operator \
+  --namespace flink --wait --timeout 10m
+```
+
+The operator supports Flink 2.2. The operator webhook is disabled in the local values to
+avoid requiring cert-manager; enable it and install cert-manager for a
+production cluster.
+
+The default Kafka and Schema Registry endpoints match the CFK services from
+`helm/confluent/platform.yaml`. Override these for a separately hosted broker:
+
+```bash
+helm upgrade --install taxi-streaming helm/flink-operator -n flink \
+  --set flink.kafkaBootstrapServers=broker.example.net:9092 \
+  --set flink.schemaRegistryHostPort=schemaregistry.example.net:8081 \
+  --wait --timeout 10m
+```
+
+The Flink Web UI is exposed by the `nginx` IngressClass at
+`http://flink.localhost:8080` on this k3d setup. The UI is the
+`online-taxi-features` application; each FlinkDeployment has its own cluster
+and REST service.
+
+The image contains PyFlink 2.2, this repository's streaming modules, and the
+connector JARs from `assets/jars/`. Never commit broker credentials. If the
+hosted broker requires SASL/TLS, add its credentials and client properties to
+Kubernetes Secrets and configure Flink's Kafka connector properties before
+deploying.

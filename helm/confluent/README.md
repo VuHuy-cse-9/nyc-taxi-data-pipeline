@@ -103,8 +103,10 @@ small for the single-broker project setup; benchmark under the expected
 ingestion and Control Center load and increase them if JVM memory or CPU
 pressure appears. CFK's init container has its own operator-defined resource
 allocation. ZooKeeper gets 2Gi each for data and logs, Kafka 10Gi, and Control
-Center 2Gi. Schema Registry and Connect keep durable state in Kafka and do not
-receive PVCs. This is not a production HA topology: one ZooKeeper, one broker,
+Center 2Gi. Control Center is tuned for this development workload with a 1Gi
+JVM heap, a 1500Mi request, and a 3Gi limit; review these values against actual
+load before production. Schema Registry and Connect keep durable state in Kafka
+and do not receive PVCs. This is not a production HA topology: one ZooKeeper, one broker,
 one Connect worker, local-path disks, and replication factor one provide no
 node-level resilience.
 

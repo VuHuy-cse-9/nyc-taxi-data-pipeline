@@ -1,0 +1,33 @@
+flink-kubernetes-operator:
+  image:
+    tag: "1.16.0"
+  webhook:
+    create: false
+
+flink:
+  image: 192.168.2.21:5000/nyc-data-platform/online-flink-k8s:1.2
+  version: v2_2
+  kafkaBootstrapServers: kafka.confluent.svc.cluster.local:9071
+  schemaRegistryHostPort: schemaregistry.confluent.svc.cluster.local:8081
+  ingress:
+    enabled: true
+    className: nginx
+    host: flink.localhost
+    path: /
+  resources:
+    jobManager:
+      cpu: "1"
+      memory: 2Gi
+    taskManager:
+      cpu: "1"
+      memory: 3Gi
+      slots: 4
+  jobs:
+    - name: preprocess-fhvhv
+      script: jobs/preprocess_fhvhv.py
+    - name: preprocess-green
+      script: jobs/preprocess_green.py
+    - name: preprocess-yellow
+      script: jobs/preprocess_yellow.py
+    - name: online-taxi-features
+      script: main.py
