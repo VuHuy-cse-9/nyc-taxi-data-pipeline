@@ -3,7 +3,7 @@
 This chart provides the `harbor-proxy` NodePort service in namespace `registry`.
 It is a network bridge for k3d/containerd image pulls; it is not the Harbor
 registry itself. The host Harbor endpoint is `192.168.2.21:5000` and the proxy
-NodePort is `30500` on the current k3d server address `172.18.0.3`.
+NodePort is `30500` on the current k3d server address `172.18.0.2`.
 
 ## Use and maintenance
 

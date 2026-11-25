@@ -11,6 +11,10 @@ ignored `datamart-postgres-secret.yaml` private; do not commit it or print its
 contents. `README.md` describes how to recreate the Secret and install/update
 the release.
 
+`online_feature.sql` creates the upsert target for the Kafka Connect sink. The
+connector's table schema and primary key must stay aligned with the Flink
+`online-feature` topic.
+
 ```bash
 kubectl config current-context
 kubectl get storageclass local-path

@@ -46,9 +46,9 @@ spec:
   listeners:
     external:
       externalAccess:
-        type: nodePort
-        nodePort:
-          nodePortOffset: 30000
+        type: staticForPortBasedRouting
+        staticForPortBasedRouting:
+          portOffset: 30092
           host: k3d-data-platform-cluster-server-0
   configOverrides:
     server:
@@ -59,7 +59,7 @@ spec:
       - confluent.metrics.reporter.topic.replicas=1
   podTemplate:
     annotations:
-      kafkacluster-manual-roll: external-listener-nodeport-1
+      kafkacluster-manual-roll: external-listener-nginx-tcp-1
     resources:
       requests:
         cpu: 500m
@@ -143,8 +143,11 @@ metadata:
 spec:
   replicas: 1
   image:
-    application: nyc-taxi-cp-server-connect:7.9.2-jdbc
+    application: 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
     init: confluentinc/confluent-init-container:3.4.0
+    pullPolicy: IfNotPresent
+    pullSecretRef:
+      - harbor-image-pull
   dependencies:
     kafka:
       bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071

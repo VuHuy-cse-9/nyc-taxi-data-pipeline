@@ -69,8 +69,8 @@ port mapping, they are available at `http://control-center.localhost:8080`,
 `http://kafka-connect.localhost:8080`,
 `http://debezium-ui.localhost:8080`. Kafka broker traffic stays on CFK's
 internal service for in-cluster components. Compose's Cassandra CDC producer
-uses the CFK NodePort listener described in `helm/debezium/README.md`; Kafka
-is not exposed through HTTP ingress. The ingress
+uses ingress-nginx TCP port `30092`, which forwards to Kafka's internal
+ClusterIP service; Kafka binary traffic does not use HTTP ingress. The ingress
 endpoints are unauthenticated HTTP, matching Compose's plaintext setup. Keep
 them reachable only from a trusted local network, or add TLS and authentication
 before exposing them outside the developer cluster.
@@ -86,7 +86,7 @@ before exposing them outside the developer cluster.
 | `control-center` 7.9.2; Connect and Schema Registry links; replication factor 1 | CFK `ControlCenter`, internal dependencies, persistent volume, and nginx ingress. |
 | `kafka-clean-topic-init` | Three CFK `KafkaTopic` resources with one partition and one replica. |
 | `debezium` Connect 3.0.0.Final and `debezium-ui` 2.2 | The official Debezium Server operator chart, the Connect 3.0.0.Final worker, and the nginx REST ingress are described in `helm/debezium/`. The Connect worker contains PostgreSQL and MongoDB plugins; source connector registration is performed by `docker-compose.source.yaml`. The UI remains a separate Deployment in `confluent`. |
-| Published ports 9092/9101, 8081, 8083, 8084, 9021 | HTTP services use nginx ingress where appropriate. Kafka binary traffic uses the internal listener for Kubernetes components and a CFK NodePort listener for the Cassandra Compose producer. |
+| Published ports 9092/9101, 8081, 8083, 8084, 9021 | HTTP services use nginx ingress where appropriate. Kafka binary traffic uses the internal listener for Kubernetes components and nginx TCP port/NodePort 30092 for the Cassandra Compose producer. |
 
 Compose uses plaintext listeners. CFK's managed internal listener and
 component-to-component connections use CFK's internal service configuration;
@@ -122,27 +122,47 @@ docker push YOUR_REGISTRY/nyc-data-platform/debezium-connect:7.9.2
 Then set `spec.image.application` on the `debezium` Connect resource to that
 image and configure a namespace image pull secret when the registry is private.
 
-To build and import the Confluent JDBC sink image used by the `connect` worker,
-run from the repository root after restoring the ignored JDBC plugin artifacts:
+Build and push the custom Confluent Connect image used by the `connect` worker
+to Harbor from the repository root after restoring the ignored JDBC plugin
+artifacts:
 
 ```bash
 docker build -f helm/confluent/Dockerfile.kafka-connect-jdbc \
-  -t nyc-taxi-cp-server-connect:7.9.2-jdbc .
-k3d image import nyc-taxi-cp-server-connect:7.9.2-jdbc \
-  --cluster data-platform-cluster
+  -t 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc .
+docker push 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
+# Copy the existing Harbor pull secret into Connect's namespace.
+kubectl get secret harbor-image-pull -n flink -o json \
+  | jq '.metadata.namespace="confluent" | del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)' \
+  | kubectl apply -f -
 kubectl apply -f helm/confluent/platform.yaml
 kubectl apply -f helm/confluent/topics.yaml
 ```
 
-The existing `src/online_pipeline/debezium/postgresql_sink.json` is submitted
-to the CFK `connect` worker through `http://kafka-connect.localhost:8080`.
-When rendering that template for Kubernetes, set `DATAMART_ENDPOINT` to the
-host LAN address reachable from the Connect pod (the checked host uses the
-same address as `K8S_SOURCE_DB_HOST`) and retain the datamart port from `.env`.
-The Compose-only hostname `datamart_db` does not resolve inside Kubernetes.
-Keep datamart credentials in the ignored `.env`; the rendered connector config
-is stored in Kafka Connect's config topic, which is plaintext in this local
-development setup.
+Create the target table in the Kubernetes datamart, then start the source
+Compose stack. Its one-shot `online_feature_sink_connector` service registers
+or updates the JDBC sink through `http://kafka-connect.localhost:8080`. The
+connector connects to
+`datamart-postgres.data-platform.svc.cluster.local:5432`; it unwraps the
+Flink-produced `payload` and inserts its feature columns into the existing
+`public.online_feature` table. For a new connector, Kafka's normal `latest`
+offset reset avoids replaying the topic into the existing rows. This matches
+the current table contract, which has timestamp columns
+for `window_start` and `window_end` and no key column.
+
+```bash
+kubectl exec -i -n data-platform datamart-postgres-0 -- sh -lc \
+  'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < helm/postgres/online_feature.sql
+docker compose -f docker-compose.source.yaml up -d
+curl -H 'Host: kafka-connect.localhost' \
+  http://localhost:8080/connectors/online-feature-sink/status
+kubectl exec -n data-platform datamart-postgres-0 -- sh -lc \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM online_feature"'
+```
+
+Keep datamart credentials in the ignored `.env`. Kafka Connect stores the
+connector configuration in its Kafka config topic, which is plaintext in this
+local development setup.
 
 Check the registered connector and its source topic with:
 

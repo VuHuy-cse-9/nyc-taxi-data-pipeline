@@ -15,7 +15,7 @@ helm upgrade --install harbor-proxy ./helm/harbor-proxy \
 
 Copy `registries-k3d.yaml` to `/etc/rancher/k3s/registries.yaml` on every k3d
 node and restart K3s on each node. The mirror endpoint uses the current server
-node address `172.18.0.3` and NodePort `30500`; update it if either changes.
+node address `172.18.0.2` and NodePort `30500`; update it if either changes.
 
 This host's network DNS server does not answer UDP queries from containers.
 Apply `coredns-custom.yaml` so CoreDNS forwards Docker Hub and image CDN DNS

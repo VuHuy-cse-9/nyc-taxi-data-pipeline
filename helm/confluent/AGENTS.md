@@ -15,6 +15,10 @@ local-path storage and replication factor one.
   `*.localhost:8080` routes documented in `README.md`.
 - Raw topics include `raw.public.green_taxi`,
   `raw.datasource3.fhvhv_taxi`, and `raw.default.yellow_taxi`.
+- The `connect` worker image is in Harbor and pulls with the
+  `harbor-image-pull` Secret in `confluent`.
+- The online feature JDBC sink writes to
+  `datamart-postgres.data-platform.svc.cluster.local:5432`.
 
 Install/update the operator first, then apply `platform.yaml`, wait for CFK
 reconciliation, and apply `topics.yaml`, `ingress.yaml`, and `debezium-ui.yaml`
@@ -28,6 +32,8 @@ helm upgrade --install confluent-operator confluentinc/confluent-for-kubernetes 
 kubectl get pods -n confluent
 ```
 
-Do not expose Kafka's binary protocol through HTTP ingress. This is a
-single-broker, plaintext development topology; do not treat its local disks or
-replication settings as production durability.
+Kafka's binary protocol uses ingress-nginx TCP stream proxying on port 30092;
+it is not HTTP traffic and does not use an HTTP Ingress resource. Keep the CFK
+internal listener for in-cluster clients. This is a single-broker, plaintext
+development topology; do not treat its local disks or replication settings as
+production durability.

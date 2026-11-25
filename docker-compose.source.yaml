@@ -30,6 +30,13 @@ services:
     container_name: yellow_taxi_datasource
     build:
       context: ./src/data_source/cassandra
+    environment:
+      # Development-only sizing: the heap is smaller than Cassandra's
+      # production guidance so the complete database container fits in 1 GiB.
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+      MAX_DIRECT_MEMORY_SIZE: 128M
+    mem_limit: 1g
     ports:
       - 9042:9042
     networks:
@@ -42,6 +49,24 @@ services:
       retries: 5
     volumes:
       - cassandra_data:/var/lib/cassandra
+
+  cassandra_cdc:
+    image: cassandra-nyc:1.0.0
+    container_name: yellow_taxi_cdc
+    build:
+      context: ./src/data_source/cassandra
+    command: ["/debezium/cdc-startup-script.sh"]
+    environment:
+      # Share Cassandra's network namespace so its loopback-advertised address
+      # remains reachable by the connector, as it was before the process split.
+      CASSANDRA_HOSTS: 127.0.0.1
+      DEBEZIUM_JAVA_OPTS: "-Xms128M -Xmx512M"
+      KAFKA_PRODUCER_BOOTSTRAP_SERVERS: ${KAFKA_PRODUCER_BOOTSTRAP_SERVERS:-k3d-data-platform-cluster-server-0:30092}
+    mem_limit: 1g
+    network_mode: "service:yellow_taxi_datasource"
+    depends_on:
+      yellow_taxi_datasource:
+        condition: service_healthy
 
   fhvhv_taxi_datasource:
     image: mongodb/mongodb-community-server:7.0.30-ubi9
@@ -146,6 +171,28 @@ services:
       green_taxi_datasource:
         condition: service_healthy
       mongo_replica_set_init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  online_feature_sink_connector:
+    build:
+      context: ./src/online_pipeline/debezium
+    container_name: online_feature_sink_connector
+    entrypoint: ["python", "/app/submit_online_feature_sink.py"]
+    environment:
+      KAFKA_CONNECT_URL: http://host.docker.internal:8080
+      KAFKA_CONNECT_HOST: kafka-connect.localhost
+      DATAMART_ENDPOINT: datamart-postgres.data-platform.svc.cluster.local
+      DATAMART_PORT: "5432"
+      DATAMART_DB: ${DATAMART_DB:?Set DATAMART_DB in .env}
+      DATAMART_USER: ${DATAMART_USER:?Set DATAMART_USER in .env}
+      DATAMART_PASSWORD: ${DATAMART_PASSWORD:?Set DATAMART_PASSWORD in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - doan_nyc_network
+    depends_on:
+      debezium_source_connectors:
         condition: service_completed_successfully
     restart: "no"
 
