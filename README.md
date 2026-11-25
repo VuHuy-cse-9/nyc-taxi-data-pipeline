@@ -130,8 +130,8 @@ Finally, we use Kafka Connect as a sink connector to insert online-feature recor
 
 Use Harbor for development images that Jenkins builds and deploys on this Docker host. Harbor stores image layers locally, avoiding a Docker Hub upload and download for each build. The setup below uses HTTP and is intended for a single development machine. The repository wrapper uses Docker Compose v2.20 or newer.
 
-1. Download the **online installer** for a Harbor release from the [official Harbor releases](https://github.com/goharbor/harbor/releases) and extract it to `harbor/installer/`. The installer uses Docker Compose to generate and run Harbor's service stack.
-2. Copy `harbor/harbor.yml` to `harbor/installer/harbor.yml`. Change both placeholder passwords before installing. The configured data directory is `assets/volumes/harbor`, which is ignored by Git and persists across container restarts.
+1. Download the **online installer** for a Harbor release from the [official Harbor releases](https://github.com/goharbor/harbor/releases) and extract it to `src/harbor/installer/`. The installer uses Docker Compose to generate and run Harbor's service stack.
+2. Copy `src/harbor/harbor.yml` to `src/harbor/installer/harbor.yml`. Change both placeholder passwords before installing. The configured data directory is `assets/volumes/harbor`, which is ignored by Git and persists across container restarts.
 3. Configure the Docker Engine on this host to allow the local HTTP registry by adding `"localhost:5000"` to the `insecure-registries` array in `/etc/docker/daemon.json`. Preserve any existing settings, then restart Docker. If Jenkins connects to a different Docker host, apply the setting on that host instead.
 4. Run Harbor's installer once to generate its Compose stack and initialize configuration:
 
@@ -148,7 +148,7 @@ Use Harbor for development images that Jenkins builds and deploys on this Docker
    docker compose -f docker-compose.harbor.yaml down
    ```
 
-   `docker-compose.harbor.yaml` contains Harbor's generated v2.15.5 service stack with config paths adjusted for running it from the repository root. Keep `harbor/installer/` in place. If you upgrade Harbor or regenerate its Compose file, update this root file from the newly generated stack as well. Do not use `down -v` unless you intend to remove Harbor's named volumes.
+   `docker-compose.harbor.yaml` contains Harbor's generated v2.15.5 service stack with config paths adjusted for running it from the repository root. Keep `src/harbor/installer/` in place. If you upgrade Harbor or regenerate its Compose file, update this root file from the newly generated stack as well. Do not use `down -v` unless you intend to remove Harbor's named volumes.
 
    The Harbor portal is at `http://localhost:5000`. Sign in as `admin` with the password set in `harbor.yml`, then create the `nyc-data-platform` project.
 

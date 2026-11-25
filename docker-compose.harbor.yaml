@@ -13,10 +13,10 @@ services:
     volumes:
       - /var/log/harbor/:/var/log/docker/:z
       - type: bind
-        source: ./harbor/installer/common/config/log/logrotate.conf
+        source: ./src/harbor/installer/common/config/log/logrotate.conf
         target: /etc/logrotate.d/logrotate.conf
       - type: bind
-        source: ./harbor/installer/common/config/log/rsyslog_docker.conf
+        source: ./src/harbor/installer/common/config/log/rsyslog_docker.conf
         target: /etc/rsyslog.d/rsyslog_docker.conf
     ports:
       - 127.0.0.1:1514:10514
@@ -34,12 +34,12 @@ services:
       - SETUID
     volumes:
       - /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/registry:/storage:z
-      - ./harbor/installer/common/config/registry/:/etc/registry/:z
+      - ./src/harbor/installer/common/config/registry/:/etc/registry/:z
       - type: bind
         source: /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/secret/registry/root.crt
         target: /etc/registry/root.crt
       - type: bind
-        source: ./harbor/installer/common/config/shared/trust-certificates
+        source: ./src/harbor/installer/common/config/shared/trust-certificates
         target: /harbor_cust_cert
     networks:
       - harbor
@@ -54,7 +54,7 @@ services:
     image: goharbor/harbor-registryctl:v2.15.5
     container_name: registryctl
     env_file:
-      - ./harbor/installer/common/config/registryctl/env
+      - ./src/harbor/installer/common/config/registryctl/env
     restart: always
     cap_drop:
       - ALL
@@ -64,12 +64,12 @@ services:
       - SETUID
     volumes:
       - /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/registry:/storage:z
-      - ./harbor/installer/common/config/registry/:/etc/registry/:z
+      - ./src/harbor/installer/common/config/registry/:/etc/registry/:z
       - type: bind
-        source: ./harbor/installer/common/config/registryctl/config.yml
+        source: ./src/harbor/installer/common/config/registryctl/config.yml
         target: /etc/registryctl/config.yml
       - type: bind
-        source: ./harbor/installer/common/config/shared/trust-certificates
+        source: ./src/harbor/installer/common/config/shared/trust-certificates
         target: /harbor_cust_cert
     networks:
       - harbor
@@ -96,7 +96,7 @@ services:
     networks:
       harbor:
     env_file:
-      - ./harbor/installer/common/config/db/env
+      - ./src/harbor/installer/common/config/db/env
     depends_on:
       - log
     logging:
@@ -109,7 +109,7 @@ services:
     image: goharbor/harbor-core:v2.15.5
     container_name: harbor-core
     env_file:
-      - ./harbor/installer/common/config/core/env
+      - ./src/harbor/installer/common/config/core/env
     restart: always
     cap_drop:
       - ALL
@@ -119,9 +119,9 @@ services:
     volumes:
       - /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/ca_download/:/etc/core/ca/:z
       - /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/:/data/:z
-      - ./harbor/installer/common/config/core/certificates/:/etc/core/certificates/:z
+      - ./src/harbor/installer/common/config/core/certificates/:/etc/core/certificates/:z
       - type: bind
-        source: ./harbor/installer/common/config/core/app.conf
+        source: ./src/harbor/installer/common/config/core/app.conf
         target: /etc/core/app.conf
       - type: bind
         source: /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/secret/core/private_key.pem
@@ -130,7 +130,7 @@ services:
         source: /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/secret/keys/secretkey
         target: /etc/core/key
       - type: bind
-        source: ./harbor/installer/common/config/shared/trust-certificates
+        source: ./src/harbor/installer/common/config/shared/trust-certificates
         target: /harbor_cust_cert
     networks:
       harbor:
@@ -157,7 +157,7 @@ services:
       - NET_BIND_SERVICE
     volumes:
       - type: bind
-        source: ./harbor/installer/common/config/portal/nginx.conf
+        source: ./src/harbor/installer/common/config/portal/nginx.conf
         target: /etc/nginx/nginx.conf
     networks:
       - harbor
@@ -173,7 +173,7 @@ services:
     image: goharbor/harbor-jobservice:v2.15.5
     container_name: harbor-jobservice
     env_file:
-      - ./harbor/installer/common/config/jobservice/env
+      - ./src/harbor/installer/common/config/jobservice/env
     restart: always
     cap_drop:
       - ALL
@@ -184,10 +184,10 @@ services:
     volumes:
       - /media/huy-server/2TB-HDD/Program/FSDS/MLOPs2/nyc-taxi-data-pipeline/assets/volumes/harbor/job_logs:/var/log/jobs:z
       - type: bind
-        source: ./harbor/installer/common/config/jobservice/config.yml
+        source: ./src/harbor/installer/common/config/jobservice/config.yml
         target: /etc/jobservice/config.yml
       - type: bind
-        source: ./harbor/installer/common/config/shared/trust-certificates
+        source: ./src/harbor/installer/common/config/shared/trust-certificates
         target: /harbor_cust_cert
     networks:
       - harbor
@@ -231,9 +231,9 @@ services:
       - SETUID
       - NET_BIND_SERVICE
     volumes:
-      - ./harbor/installer/common/config/nginx:/etc/nginx:z
+      - ./src/harbor/installer/common/config/nginx:/etc/nginx:z
       - type: bind
-        source: ./harbor/installer/common/config/shared/trust-certificates
+        source: ./src/harbor/installer/common/config/shared/trust-certificates
         target: /harbor_cust_cert
     networks:
       - harbor

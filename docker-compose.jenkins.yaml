@@ -11,7 +11,7 @@ services:
   jenkins-agent:
     image: nyc-taxi-jenkins-agent:latest
     build:
-      context: ./jenkins/agent
+      context: ./src/jenkins/agent
       dockerfile: Dockerfile
     container_name: jenkins-agent
     restart: unless-stopped

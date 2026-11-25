@@ -23,7 +23,7 @@ making changes. The plugin's minimum Jenkins version is 2.555.3.
 
 The Jenkins controller uses the official `jenkins/jenkins:2.590` image and
 does not have Docker installed or access to the host Docker socket. Build and
-test stages run on a separate SSH agent built from `jenkins/agent/Dockerfile`,
+test stages run on a separate SSH agent built from `src/jenkins/agent/Dockerfile`,
 based on the official `jenkins/ssh-agent` image. That image contains Docker CLI
 and `uv`; its Docker CLI uses the host daemon through the socket mounted only in
 the agent container. `uv` manages Python 3.11 for project environments.
@@ -156,7 +156,7 @@ export JENKINS_USER='your-jenkins-username'
 export JENKINS_API_TOKEN='your-jenkins-api-token'
 export JENKINS_USER_ID='your-jenkins-user-id'
 export JENKINS_USER_TIMEZONE='Asia/Ho_Chi_Minh'
-./jenkins/create-pipelines.sh
+./src/jenkins/create-pipelines.sh
 ```
 
 If you keep these values in a local `.env.jenkins` file, export them when
@@ -166,7 +166,7 @@ sourcing it so child processes can read them:
 set -a
 source .env.jenkins
 set +a
-./jenkins/create-pipelines.sh
+./src/jenkins/create-pipelines.sh
 ```
 
 Do not commit `.env.jenkins` or share the Jenkins API token. The setup script
