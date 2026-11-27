@@ -139,7 +139,7 @@ Use Harbor for development images that Jenkins builds and deploys on this Docker
 4. Run Harbor's installer once to generate its Compose stack and initialize configuration:
 
    ```bash
-   cd harbor/installer
+   cd src/harbor/installer
    sudo ./install.sh
    ```
 
