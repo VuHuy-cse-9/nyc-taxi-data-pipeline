@@ -2,7 +2,7 @@ from parsers.yellow_taxi_parsing import parse_data
 from preprocess.yellow_taxi_preprocess import preprocess
 
 from jobs.clean_topics import YELLOW_SINK
-from jobs.common import create_table_environment, insert_table, select_sink_columns
+from jobs.common import create_table_environment, execute_sql, insert_table, select_sink_columns
 from jobs.validation import valid_trips
 
 
@@ -21,7 +21,7 @@ def main():
         integer_columns=("trip_duration",),
         string_columns=("taxi_type",),
     )
-    table_env.execute_sql(YELLOW_SINK)
+    execute_sql(table_env, YELLOW_SINK)
     insert_table(table_env, table, "clean_yellow_taxi_sink")
 
 

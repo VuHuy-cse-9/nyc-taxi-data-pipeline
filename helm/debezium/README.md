@@ -17,23 +17,29 @@ stored in Kafka, and the worker itself is stateless.
   `debezium-connect.localhost`.
 - `docker-compose.source.yaml` starts the two Debezium connectors by making
   HTTP requests through that ingress. The Cassandra connector continues to
-  run inside the Cassandra image and writes straight to Kafka.
-- Kafka retains its internal CFK listener for in-cluster components. A CFK
-  NodePort listener at `k3d-data-platform-cluster-server-0:30000` is used only
-  by the Compose Cassandra producer. The single broker advertises its
-  per-broker NodePort at port `30001`.
+  run as a separate Compose service built from the Cassandra image. It shares
+  Cassandra's network namespace and writes straight to Kafka. Cassandra has a
+  1 GiB container cap; its 512 MiB heap is a development-only setting.
+- Kafka retains its internal CFK listener for in-cluster components. Its
+  external listener uses CFK port-based static routing through ingress-nginx:
+  Cassandra CDC bootstraps at
+  `k3d-data-platform-cluster-server-0:30092`, and nginx proxies TCP port 30092
+  to Kafka's internal ClusterIP service. The existing `nginx` IngressClass
+  continues to serve HTTP UIs; Kafka's binary protocol uses nginx's separate
+  TCP-services ConfigMap and does not use an HTTP Ingress resource.
 - The three raw topics are `raw.public.green_taxi`,
   `raw.datasource3.fhvhv_taxi`, and `raw.default.yellow_taxi`, matching each
   connector's database/schema or keyspace/table topic naming.
 
-The NodePort listener causes CFK to roll the broker when first enabled.
-This one-broker development cluster will have a short Kafka interruption.
-The Kafka CR keeps a unique `kafkacluster-manual-roll` value so CFK generates
-the advertised listener before external clients start; preserve or change that
-value when intentionally requesting another controlled roll.
+Applying this change to the existing local cluster rolled the single Kafka
+broker and briefly interrupted Kafka. CFK documentation advises against
+changing external access modes after deployment, so treat this as a local
+single-broker migration rather than a repeatable production upgrade. The Kafka
+CR's manual-roll annotation is unique to this listener configuration and
+should be changed when intentionally requesting another controlled roll.
 Compose's external Docker network must be present, and the Cassandra container
 joins both it and the k3d Docker network so it can resolve the advertised
-broker hostname.
+broker hostname and reach nginx's TCP NodePort.
 
 ## Database reachability and credentials
 
@@ -50,8 +56,8 @@ Compose submitter reads PostgreSQL credentials from `.env` and sends them in
 the Kafka Connect REST request. Kafka Connect stores connector configuration
 in its Kafka config topic, which is not encrypted by this development setup;
 the REST endpoint is also unauthenticated HTTP, consistent with the current
-Compose plaintext configuration. Keep nginx ingress and broker NodePorts on a
-trusted local network. Before wider exposure, add authentication/TLS and
+Compose plaintext configuration. Keep nginx ingress and its Kafka TCP
+NodePort on a trusted local network. Before wider exposure, add authentication/TLS and
 configure Kafka Connect's secret config provider.
 
 ## Deploy
@@ -116,10 +122,10 @@ replica set to use `K8S_SOURCE_DB_HOST`. PostgreSQL logical WAL is retained.
 The Cassandra generator preserves an existing table by default. Set
 `RESET_CASSANDRA_TABLE=true` in `.env` only when intentionally resetting it.
 The Cassandra producer's existing `raw` prefix is retained; direct publishing
-uses CFK's NodePort because nginx HTTP ingress cannot proxy Kafka's binary
-protocol. The upstream Debezium operator currently has no `DebeziumServer`
-custom resource in this stack because Cassandra already has its own embedded
-CDC app and PostgreSQL/MongoDB are managed through the Connect REST API.
+uses nginx's Kafka TCP NodePort (`k3d-data-platform-cluster-server-0:30092`).
+The upstream Debezium operator currently has no `DebeziumServer`
+custom resource in this stack because the Cassandra connector is a separate
+Compose service and PostgreSQL/MongoDB are managed through the Connect REST API.
 
 ## Local validation
 

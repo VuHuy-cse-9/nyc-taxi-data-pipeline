@@ -633,7 +633,7 @@ Figure 12: Visualization of MongoDB.
 
 Cassandra is a **write-heavy** database - thanks to its Log-structured merge-tree as its core data structure -  and also supports to distributed transaction pretty well. Therefore, Cassandra always in the top list of database when it comes to write-intensive app such as Log (traces), or in our cases. 
 
-In this setting, I use image `debezium/example-cassandra:3.1.3.Final` . This is an image based on `cassandra:4.0` but I also install Debezium for CDC that I would discuss in more detail latter.
+The source stack builds a custom image from `cassandra:4.0` with the Cassandra Debezium connector. Cassandra and the connector run as separate Compose services so their memory can be bounded independently.
 
 To visualize Cassandra, one option is to use Trino. Start Trino with `docker-compose.development.yaml`, then access it through DBeaver to visualize Cassandra:
 
@@ -686,7 +686,7 @@ All configuration file is located at `src/data_source/cassandra` . Specially, se
 1. Update Cassandra configuration file `cassandra.yaml` to enable cdc capture: `cdc_enabled: true`.
 2. Configure Cassandra CDC app (e.g Kafka broker, Cassandra connection info, etc) with `config.properties` 
 
-After that, a script name `startup-script.sh` I wrote to run Cassandra database and CDC sequentially.
+The `yellow_taxi_datasource` service runs Cassandra with a 512 MiB JVM heap and a 1 GiB container memory limit. The `cassandra_cdc` service runs the standalone CDC JVM with a 512 MiB heap and its own 1 GiB container limit. It shares Cassandra's network namespace to preserve the connector's loopback configuration. These are constrained development settings; increase them if the workload shows memory pressure or poor throughput.
 
 #### 💻 Compression Method
 

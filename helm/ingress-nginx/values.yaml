@@ -575,7 +575,9 @@ controller:
       # Example:
       # tcp:
       #   8080: 30080
-      tcp: {}
+      # Expose the Kafka TCP stream proxy on the k3d node.
+      tcp:
+        "30092": 30092
       # -- Node port mapping for external UDP listeners. If left empty, the service controller allocates them from the configured node port range.
       # Example:
       # udp:
@@ -1264,7 +1266,8 @@ imagePullSecrets: []
 # -- TCP service key-value pairs
 ## Ref: https://github.com/kubernetes/ingress-nginx/blob/main/docs/user-guide/exposing-tcp-udp-services.md
 ##
-tcp: {}
+tcp:
+  "30092": confluent/kafka-0-internal:9092
 #  "8080": "default/example-tcp-svc:9000"
 
 # -- UDP service key-value pairs

@@ -40,6 +40,11 @@ helm upgrade --install taxi-streaming helm/flink-operator -n flink \
   --wait --timeout 10m
 ```
 
+The Flink jobs use an exponential-delay restart strategy so a temporary Kafka
+outage or startup race does not permanently fail the job. Increment
+`flink.restartNonce` in `values.yaml` and run `helm upgrade` to explicitly
+restart all managed jobs.
+
 The Flink Web UI is exposed by the `nginx` IngressClass at
 `http://flink.localhost:8080` on this k3d setup. The UI is the
 `online-taxi-features` application; each FlinkDeployment has its own cluster

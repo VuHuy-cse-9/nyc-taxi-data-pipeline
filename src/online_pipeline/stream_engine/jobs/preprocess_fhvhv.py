@@ -2,7 +2,7 @@ from parsers.fhvhv_parsing import parse_data
 from preprocess.fhvhv_preprocess import preprocess
 
 from jobs.clean_topics import FHVHV_SINK
-from jobs.common import create_table_environment, insert_table, select_sink_columns
+from jobs.common import create_table_environment, execute_sql, insert_table, select_sink_columns
 from jobs.validation import valid_trips
 
 
@@ -22,7 +22,7 @@ def main():
         valid_trips(preprocess(parse_data(table_env)), require_locations=False), columns,
         string_columns=("taxi_type",),
     )
-    table_env.execute_sql(FHVHV_SINK)
+    execute_sql(table_env, FHVHV_SINK)
     insert_table(table_env, table, "clean_fhvhv_taxi_sink")
 
 

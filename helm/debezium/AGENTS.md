@@ -10,7 +10,8 @@ is stateless; its connector offsets and configs live in Kafka.
 - Context: `k3d-data-platform-cluster`; ingress class: `nginx`.
 - Connect REST endpoint: `http://debezium-connect.localhost:8080/connectors`.
 - Kafka Connect uses the CFK internal listener in namespace `confluent`.
-- The Cassandra Compose source reaches the CFK external NodePort; PostgreSQL
+- The Cassandra Compose source reaches Kafka through ingress-nginx TCP
+  port/NodePort `30092`; PostgreSQL
   and MongoDB sources use the local ingress and endpoints in `.env`.
 - Source topics are `raw.public.green_taxi`,
   `raw.datasource3.fhvhv_taxi`, and `raw.default.yellow_taxi`.

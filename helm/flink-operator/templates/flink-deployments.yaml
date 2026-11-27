@@ -13,6 +13,13 @@ spec:
     taskmanager.numberOfTaskSlots: {{ $.Values.flink.resources.taskManager.slots | quote }}
     parallelism.default: "1"
     table.local-time-zone: America/New_York
+    restart-strategy.type: {{ $.Values.flink.restartStrategy.type | quote }}
+    restart-strategy.exponential-delay.initial-backoff: {{ $.Values.flink.restartStrategy.initialBackoff | quote }}
+    restart-strategy.exponential-delay.max-backoff: {{ $.Values.flink.restartStrategy.maxBackoff | quote }}
+    restart-strategy.exponential-delay.backoff-multiplier: {{ $.Values.flink.restartStrategy.backoffMultiplier | quote }}
+    restart-strategy.exponential-delay.reset-backoff-threshold: {{ $.Values.flink.restartStrategy.resetBackoffThreshold | quote }}
+    restart-strategy.exponential-delay.jitter-factor: {{ $.Values.flink.restartStrategy.jitterFactor | quote }}
+  restartNonce: {{ $.Values.flink.restartNonce }}
   podTemplate:
     spec:
       imagePullSecrets:

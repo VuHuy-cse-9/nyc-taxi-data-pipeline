@@ -8,7 +8,9 @@ Airflow, Jenkins, Grafana, Kibana, Superset, Flink, Confluent, and other apps.
 The k3d load balancer maps host port 8080 to the ingress HTTP NodePort. Local
 web UIs therefore use `http://<service>.localhost:8080`. Preserve the chart's
 class name `nginx`, namespace override, service NodePort, and k3d port mapping
-when updating values.
+when updating values. Kafka's binary protocol is exposed separately using the
+chart's TCP-services ConfigMap on port/NodePort `30092`; it does not use an HTTP
+Ingress resource.
 
 ```bash
 kubectl config current-context

@@ -9,6 +9,15 @@ flink:
   version: v2_2
   kafkaBootstrapServers: kafka.confluent.svc.cluster.local:9071
   schemaRegistryHostPort: schemaregistry.confluent.svc.cluster.local:8081
+  # Increment to explicitly restart all FlinkDeployment jobs through the operator.
+  restartNonce: 2
+  restartStrategy:
+    type: exponential-delay
+    initialBackoff: 1 s
+    maxBackoff: 1 min
+    backoffMultiplier: "2.0"
+    resetBackoffThreshold: 10 min
+    jitterFactor: "0.1"
   ingress:
     enabled: true
     className: nginx

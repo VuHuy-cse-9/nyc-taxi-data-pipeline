@@ -1,0 +1,6 @@
+FROM flink:2.2.0-java21
+
+# Package the runtime connector dependencies into the image so every Flink
+# JobManager and TaskManager runs with the same JAR set.
+COPY assets/jars/*.jar /opt/flink/usrlib/
+COPY assets/jars/debezium_plugins/*.jar /opt/flink/usrlib/debezium_plugins/

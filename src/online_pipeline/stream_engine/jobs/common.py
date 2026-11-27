@@ -6,6 +6,18 @@ from pyflink.table.expressions import col
 from jar_paths import JARS_PATH
 
 
+def execute_sql(table_env: TableEnvironment, statement: str):
+    """Apply runtime endpoints to the repository's Kafka and registry DDL."""
+    statement = statement.replace(
+        "broker:29092",
+        os.getenv("KAFKA_BOOTSTRAP_SERVERS", "broker:29092"),
+    ).replace(
+        "schema-registry:8081",
+        os.getenv("SCHEMA_REGISTRY_HOST_PORT", "schema-registry:8081"),
+    )
+    return table_env.execute_sql(statement)
+
+
 def create_table_environment() -> TableEnvironment:
     """Create a streaming TableEnvironment with the connectors used by the jobs."""
     table_env = TableEnvironment.create(

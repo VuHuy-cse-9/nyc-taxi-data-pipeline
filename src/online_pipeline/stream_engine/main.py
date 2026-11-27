@@ -4,7 +4,7 @@ import pyflink.table.expressions as F
 from pyflink.table import DataTypes
 
 from jobs.clean_topics import FHVHV_SOURCE, GREEN_SOURCE, YELLOW_SOURCE
-from jobs.common import create_table_environment, insert_table
+from jobs.common import create_table_environment, execute_sql, insert_table
 from online_feat import compute_online_feature
 from schemas import SINK_PAYLOAD_TYPE, SINK_SCHEMA_TYPE
 
@@ -98,9 +98,9 @@ def create_sink_table(table: Table):
 
 def main():
     table_env = create_table_environment()
-    table_env.execute_sql(FHVHV_SOURCE)
-    table_env.execute_sql(GREEN_SOURCE)
-    table_env.execute_sql(YELLOW_SOURCE)
+    execute_sql(table_env, FHVHV_SOURCE)
+    execute_sql(table_env, GREEN_SOURCE)
+    execute_sql(table_env, YELLOW_SOURCE)
 
     fhvhv_table = table_env.from_path("clean_fhvhv_taxi_source")
     green_table = table_env.from_path("clean_green_taxi_source")
@@ -128,7 +128,7 @@ def main():
         ).alias("id")
     )
 
-    table_env.execute_sql(ONLINE_FEATURE_SINK)
+    execute_sql(table_env, ONLINE_FEATURE_SINK)
     insert_table(table_env, create_sink_table(features), "online_feature")
 
 
