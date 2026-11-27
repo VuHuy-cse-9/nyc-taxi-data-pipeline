@@ -1,0 +1,32 @@
+@startuml NYC_Taxi_C4_Streaming_Components
+!include <C4/C4_Component>
+!include <tupadr3/font-awesome-5/database>
+!include <tupadr3/font-awesome-5/bolt>
+!include <tupadr3/font-awesome-5/cogs>
+LAYOUT_LANDSCAPE()
+HIDE_STEREOTYPE()
+
+AddBoundaryTag("stream", $bgColor="#FFF7ED", $fontColor="#9A3412", $borderColor="#EA580C", $legendText="Streaming processing")
+AddElementTag("stream", $bgColor="#FFEDD5", $fontColor="#7C2D12", $borderColor="#EA580C", $sprite="bolt")
+
+ContainerQueue(kafka, "Kafka Topics", "Confluent Kafka", "Raw CDC, clean taxi, and online-feature topics", $sprite="bolt")
+
+Container_Boundary(stream, "Flink Streaming Engine · PyFlink job", $tags="stream") {
+  Component(job, "Job Bootstrap", "main.py", "Creates Flink tables and coordinates the streaming pipeline", $sprite="cogs", $tags="stream")
+  Component(parser, "CDC Parsers", "parsers/", "Reads source-specific Debezium payloads for green, yellow, and FHVHV taxis", $sprite="database", $tags="stream")
+  Component(preprocess, "Taxi Preprocessors", "preprocess/", "Normalizes records into clean taxi schemas", $sprite="cogs", $tags="stream")
+  Component(clean_writer, "Clean Topic Writers", "jobs/clean_topics.py", "Publishes keyed upsert records to clean taxi topics", $sprite="bolt", $tags="stream")
+  Component(feature_calc, "Online Feature Computation", "online_feat.py", "Computes windowed demand, fleet, netflow, and speed metrics", $sprite="cogs", $tags="stream")
+  Component(feature_writer, "Online Feature Writer", "main.py + schemas.py", "Serializes feature rows and publishes online-feature records", $sprite="bolt", $tags="stream")
+}
+
+Rel(job, parser, "Configures source tables")
+Rel(parser, preprocess, "Provides parsed records")
+Rel(preprocess, clean_writer, "Provides normalized records")
+Rel(preprocess, feature_calc, "Provides taxi records")
+Rel(feature_calc, feature_writer, "Provides windowed feature rows")
+Rel(kafka, parser, "Reads raw CDC records", "Kafka")
+Rel(clean_writer, kafka, "Writes clean taxi records", "Kafka")
+Rel(feature_writer, kafka, "Writes online-feature records", "Kafka")
+SHOW_LEGEND()
+@enduml

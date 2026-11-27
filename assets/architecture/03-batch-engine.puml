@@ -1,0 +1,32 @@
+@startuml NYC_Taxi_C4_Batch_Components
+!include <C4/C4_Component>
+!include <tupadr3/font-awesome-5/database>
+!include <tupadr3/font-awesome-5/cloud>
+!include <tupadr3/font-awesome-5/cogs>
+!include <tupadr3/font-awesome-5/chart_bar>
+LAYOUT_LANDSCAPE()
+HIDE_STEREOTYPE()
+
+AddBoundaryTag("batch", $bgColor="#F3E8FF", $fontColor="#6B21A8", $borderColor="#9333EA", $legendText="Batch processing")
+AddElementTag("batch", $bgColor="#EDE9FE", $fontColor="#4C1D95", $borderColor="#7C3AED", $sprite="cogs")
+
+Container(airflow, "Airflow", "Apache Airflow", "Schedules and retries batch pipeline stages", $sprite="cogs")
+ContainerDb(s3, "Object Storage", "MinIO · S3 API", "Bronze, preprocessed, and validated datasets", $sprite="cloud")
+ContainerDb(datamart, "Datamart", "PostgreSQL", "Curated taxi aggregates", $sprite="database")
+
+Container_Boundary(batch, "Spark Batch Engine · PySpark modules", $tags="batch") {
+  Component(ingest, "Source Ingestion", "ingest module", "Reads monthly taxi data and writes bronze objects", $sprite="cloud", $tags="batch")
+  Component(preprocess, "Taxi Preprocessing", "preprocess modules", "Normalizes source schemas into preprocessed Parquet", $sprite="cogs", $tags="batch")
+  Component(validation, "Data Validation", "validate modules", "Applies data quality rules and writes validated datasets", $sprite="cogs", $tags="batch")
+  Component(aggregate, "Dashboard Aggregation", "dashboard module", "Builds monthly taxi-zone aggregates", $sprite="chart_bar", $tags="batch")
+  Component(writer, "Datamart Writer", "PostgreSQL client", "Creates and updates partitioned datamart tables", $sprite="database", $tags="batch")
+}
+
+Rel(airflow, ingest, "Runs pipeline stages")
+Rel(ingest, s3, "Writes bronze objects", "S3 API")
+Rel(preprocess, s3, "Reads bronze; writes preprocessed data", "S3 API")
+Rel(validation, s3, "Reads and writes validated data", "S3 API")
+Rel(aggregate, writer, "Writes aggregate rows")
+Rel(writer, datamart, "Writes curated tables", "JDBC")
+SHOW_LEGEND()
+@enduml
