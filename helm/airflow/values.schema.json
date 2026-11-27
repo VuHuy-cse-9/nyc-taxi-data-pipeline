@@ -10488,6 +10488,16 @@
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
+                        "accessMode": {
+                            "description": "Access mode of the logs persistent volume.",
+                            "type": "string",
+                            "enum": [
+                                "ReadWriteOnce",
+                                "ReadWriteMany",
+                                "ReadOnlyMany"
+                            ],
+                            "default": "ReadWriteMany"
+                        },
                         "enabled": {
                             "description": "Enable persistent volume for storing logs.",
                             "type": "boolean",

@@ -201,7 +201,10 @@ volumeMounts:
 
 logs:
   persistence:
-    enabled: false
+    enabled: true
+    accessMode: ReadWriteOnce
+    size: 8Gi
+    storageClassName: local-path
 
 config:
   core:

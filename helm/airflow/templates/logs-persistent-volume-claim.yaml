@@ -38,7 +38,7 @@ metadata:
   annotations: {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  accessModes: ["ReadWriteMany"]
+  accessModes: [{{ .Values.logs.persistence.accessMode | quote }}]
   resources:
     requests:
       storage: {{ .Values.logs.persistence.size | quote }}

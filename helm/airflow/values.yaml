@@ -3545,6 +3545,8 @@ logs:
   persistence:
     # Enable persistent volume for storing logs
     enabled: false
+    # Access mode of the logs volume. Use ReadWriteOnce with single-node local storage.
+    accessMode: ReadWriteMany
     # Volume size for logs
     size: 100Gi
     # Annotations for the logs PVC
