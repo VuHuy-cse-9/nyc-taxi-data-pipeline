@@ -9,7 +9,7 @@ trino:
     workers: 0
     node:
       environment: development
-      dataDir: /var/trino/data-server
+    dataDir: /data/trino
     config:
       query:
         maxMemory: 4GB
@@ -33,6 +33,9 @@ trino:
       limits:
         cpu: "2"
         memory: 6Gi
+
+  additionalConfigProperties:
+    - http-server.process-forwarded=true
 
   envFrom:
     - secretRef:
@@ -73,7 +76,7 @@ trino:
     enabled: true
     exporter:
       enabled: true
-      image: bitnami/jmx-exporter:1.0.1
+      image: bitnamilegacy/jmx-exporter:1.0.1
       pullPolicy: IfNotPresent
       port: 5556
       configProperties: |
@@ -86,7 +89,7 @@ trino:
           - pattern: ".*"
 
   serviceMonitor:
-    enabled: false
+    enabled: true
     coordinator:
       enabled: true
       labels:
