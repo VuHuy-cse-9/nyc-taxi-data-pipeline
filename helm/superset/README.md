@@ -4,8 +4,8 @@ This release installs the upstream Apache Superset chart 0.22.8 with the
 project's Superset 6.0.0 image. It carries over the Compose metadata database,
 Trino connection, Python configuration, and dashboard provisioning. Metadata
 PostgreSQL and the StatsD exporter run in Kubernetes. Datamart PostgreSQL uses
-the `data-platform` service; Trino is reached on the Docker host's published
-port 10000.
+the `data-platform` service; Trino is reached at
+`trino.trino.svc.cluster.local:8080`.
 
 The `superset` chart has no ServiceMonitor setting and Superset does not expose
 a Prometheus endpoint by default. Superset's StatsD metrics are sent to a
@@ -57,3 +57,21 @@ curl http://localhost:9102/metrics
 Metrics appear after Superset emits StatsD events. The exporter endpoint is
 available immediately, while Superset metric series may take a user request to
 appear.
+
+## Retrieve the admin credentials
+
+The admin username and password are stored in the `superset-env` Secret in the
+`superset` namespace. Read them with:
+
+```bash
+kubectl get secret superset-env -n superset \
+  -o jsonpath='{.data.SUPERSET_ADMIN_USERNAME}' | base64 --decode; echo
+
+kubectl get secret superset-env -n superset \
+  -o jsonpath='{.data.SUPERSET_ADMIN_PASSWORD}' | base64 --decode; echo
+```
+
+The source values are `SUPERSET_ADMIN_USERNAME` and `SUPERSET_ADMIN_PASSWORD`
+in `src/development/dashboard/.env.runtime`. After changing them, rerun
+`./helm/superset/create-secrets.sh superset` and restart the Superset web
+deployment so the pod loads the updated Secret.
