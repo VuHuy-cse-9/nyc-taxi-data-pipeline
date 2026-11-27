@@ -30,10 +30,12 @@ helm upgrade --install feast-api ./helm/feast-api \
   --namespace feature-store --create-namespace \
   --set image.repository=harbor.example.com/feature-store/feast-feature-server \
   --set image.tag=latest \
-  --set ingress.className=nginx \
-  --set ingress.online.host=feast-online.example.com \
-  --set ingress.offline.host=feast-offline.example.com
+  --set ingress.className=nginx
 ```
+
+The default ingress hosts are `feast-online.localhost.com` and
+`feast-offline.localhost.com`. Override them when installing if your DNS names
+differ.
 
 In-cluster clients can use the Services directly:
 

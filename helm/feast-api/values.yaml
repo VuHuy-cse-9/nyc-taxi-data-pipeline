@@ -46,11 +46,11 @@ ingress:
   className: nginx
   annotations: {}
   online:
-    host: feast-online.local
+    host: feast-online.localhost.com
     path: /
     pathType: Prefix
   offline:
-    host: feast-offline.local
+    host: feast-offline.localhost.com
     path: /
     pathType: Prefix
   tls: []
