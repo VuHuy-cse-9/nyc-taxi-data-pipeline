@@ -74,6 +74,28 @@ Harbor access is provided by the standalone `harbor-proxy` Service, shared by
 Jenkins and other Kubernetes workloads. Jenkins publishes images through the
 host LAN IP; k3s/containerd routes workload image pulls through the proxy.
 
+## Jenkins deployment permissions
+
+`deployer-rbac.yaml` creates the `jenkins-deployer` service account and grants
+it namespaced permissions in the application namespaces used by this
+repository's Kubernetes services. Apply it after those namespaces exist, then
+upgrade Jenkins so its Kubernetes build-agent pods use that account:
+
+```bash
+kubectl apply -f helm/jenkins/deployer-rbac.yaml
+helm upgrade --install jenkins ./helm/jenkins \
+  --namespace jenkins \
+  --values helm/jenkins/values-k3d.yaml \
+  --wait --timeout 10m
+```
+
+For a new target namespace, create it administratively and add a RoleBinding to
+the `jenkins-application-deployer` ClusterRole in that namespace. Deploy jobs
+should target an existing namespace and use Helm's `--namespace` option; this
+identity cannot create namespaces or modify cluster-scoped resources. Charts
+that install CRDs or cluster-wide RBAC need a separate administrator-managed
+bootstrap step.
+
 GitHub cannot send a webhook to the local-only `jenkins.localhost` hostname.
 Webhook-driven builds need a public endpoint or a tunnel. The old Compose
 Jenkins remains running; choose one instance as the active webhook receiver to

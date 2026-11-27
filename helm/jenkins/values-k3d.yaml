@@ -33,6 +33,9 @@ persistence:
 agent:
   enabled: true
   namespace: jenkins
+  # This identity is bound to application namespaces in deployer-rbac.yaml.
+  # The Jenkins controller retains its separate identity for scheduling agents.
+  serviceAccount: jenkins-deployer
   customJenkinsLabels:
     - build-agent-group
   containerCap: 4
