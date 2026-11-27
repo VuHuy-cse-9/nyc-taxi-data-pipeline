@@ -1,7 +1,10 @@
 # NYC Taxi Data Platform
 
-![architecture](assets/architecture.png)
-Figure 1: Architecture of the system.
+## Architecture
+
+The architecture overview is grouped into colored platform layers, with C4 context, container, and component views for detail. See the [diagram guide](assets/architecture/README.md) for the rendered figure and source files.
+
+![NYC Taxi Data Platform system architecture](assets/architecture/platform-overview.svg)
 
 ## Table of Contents
 - [Section 1: Dataset](#section-1-dataset)

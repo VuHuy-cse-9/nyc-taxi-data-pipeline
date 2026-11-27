@@ -1,0 +1,94 @@
+@startuml NYC_Taxi_C4_Containers
+!include <C4/C4_Container>
+!include <tupadr3/font-awesome-5/users>
+!include <tupadr3/font-awesome-5/database>
+!include <tupadr3/font-awesome-5/server>
+!include <tupadr3/font-awesome-5/cloud>
+!include <tupadr3/font-awesome-5/bolt>
+!include <tupadr3/font-awesome-5/chart_bar>
+!include <tupadr3/font-awesome-5/cogs>
+LAYOUT_LANDSCAPE()
+HIDE_STEREOTYPE()
+
+AddBoundaryTag("consumer", $bgColor="#E7F7F5", $fontColor="#0F766E", $borderColor="#0F766E", $legendText="Consumer applications")
+AddBoundaryTag("orchestration", $bgColor="#FFF1F2", $fontColor="#9F1239", $borderColor="#E11D48", $legendText="Orchestration")
+AddBoundaryTag("compute", $bgColor="#F3E8FF", $fontColor="#6B21A8", $borderColor="#9333EA", $legendText="Compute")
+AddBoundaryTag("streaming", $bgColor="#FFF7ED", $fontColor="#9A3412", $borderColor="#EA580C", $legendText="Streaming")
+AddBoundaryTag("storage", $bgColor="#EFF6FF", $fontColor="#1E40AF", $borderColor="#2563EB", $legendText="Storage")
+AddBoundaryTag("access", $bgColor="#ECFDF5", $fontColor="#047857", $borderColor="#059669", $legendText="Standard data access")
+AddElementTag("consumer", $bgColor="#CCFBF1", $fontColor="#134E4A", $borderColor="#0F766E", $sprite="chart_bar")
+AddElementTag("orchestration", $bgColor="#FFE4E6", $fontColor="#881337", $borderColor="#E11D48", $sprite="cogs")
+AddElementTag("compute", $bgColor="#EDE9FE", $fontColor="#4C1D95", $borderColor="#7C3AED", $sprite="server")
+AddElementTag("streaming", $bgColor="#FFEDD5", $fontColor="#7C2D12", $borderColor="#EA580C", $sprite="bolt")
+AddElementTag("storage", $bgColor="#DBEAFE", $fontColor="#1E3A8A", $borderColor="#2563EB", $sprite="database")
+AddElementTag("access", $bgColor="#D1FAE5", $fontColor="#064E3B", $borderColor="#059669", $sprite="server")
+
+Person(analyst, "Data Analyst", "Explores platform data", $sprite="users")
+Person(scientist, "Data Scientist / ML Engineer", "Builds and trains demand models", $sprite="users")
+Person_Ext(app_user, "Product Application", "Requests taxi demand forecasts", $sprite="server")
+System_Ext(nyc_data, "NYC Taxi Data", "Public trip data", $sprite="database")
+
+System_Boundary(platform, "NYC Taxi Data Platform") {
+  Boundary(consumers, "Consumer Applications", $tags="consumer") {
+    Container(superset, "Dashboard", "Apache Superset", "Presents dashboards over platform data", $sprite="chart_bar", $tags="consumer")
+    Container(forecast_api, "Service API", "FastAPI", "Returns taxi demand forecasts using online features", $sprite="server", $tags="consumer")
+  }
+
+  Boundary(orchestration, "Orchestration", $tags="orchestration") {
+    Container(airflow, "Workflow Scheduler", "Apache Airflow", "Schedules batch pipelines and Feast materialization DAGs", $sprite="cogs", $tags="orchestration")
+  }
+
+  Boundary(compute, "Compute Layer", $tags="compute") {
+    Container(trino, "Query Engine", "Trino", "Queries the data lake and PostgreSQL datamart", $sprite="server", $tags="compute")
+    Container(spark, "Batch Engine", "Apache Spark", "Ingests, preprocesses, validates, and aggregates taxi data", $sprite="server", $tags="compute")
+    Container(flink, "Streaming Engine", "Apache Flink", "Cleans CDC records and computes online features", $sprite="server", $tags="compute")
+  }
+
+  Boundary(streaming, "Streaming Services", $tags="streaming") {
+    Container(cdc, "CDC Connectors", "Debezium + Kafka Connect", "Captures database changes and sinks online-feature records", $sprite="bolt", $tags="streaming")
+    ContainerQueue(kafka, "Event Broker", "Confluent Kafka", "Carries raw CDC, clean taxi, and online-feature topics", $sprite="bolt", $tags="streaming")
+    Container(schema, "Schema Registry", "Confluent Schema Registry", "Stores Kafka record schemas", $sprite="database", $tags="streaming")
+  }
+
+  Boundary(storage, "Storage Layer", $tags="storage") {
+    ContainerDb(s3, "Object Storage", "MinIO · S3 API", "Bronze and silver Parquet / Delta data", $sprite="cloud", $tags="storage")
+    ContainerDb(source_db, "Operational Databases", "PostgreSQL · Cassandra · MongoDB", "Green, yellow, and FHVHV source records", $sprite="database", $tags="storage")
+    ContainerDb(datamart, "Datamart", "PostgreSQL", "Curated aggregates and online-feature sink records", $sprite="database", $tags="storage")
+    ContainerDb(feast_registry_db, "Feast Registry DB", "PostgreSQL", "Persists feature definitions", $sprite="database", $tags="storage")
+    ContainerDb(feast_redis, "Feast Online Store", "Redis", "Stores materialized online features", $sprite="database", $tags="storage")
+  }
+
+  Boundary(access, "Standard Data Access · Feast", $tags="access") {
+    Container(feast_offline, "Offline Feature Server", "Feast", "Historical feature retrieval for model training", $sprite="server", $tags="access")
+    Container(feast_online, "Online Feature Server", "Feast", "Low-latency online feature retrieval", $sprite="server", $tags="access")
+    Container(feast_registry, "Feature Registry Server", "Feast", "Serves feature definitions to Feast clients", $sprite="server", $tags="access")
+  }
+}
+
+Rel(nyc_data, source_db, "Provides trip records")
+Rel(analyst, superset, "Uses", "HTTPS")
+Rel(superset, trino, "Queries platform data", "HTTP / SQL")
+Rel(scientist, airflow, "Runs training and materialization workflows")
+Rel(airflow, feast_offline, "Retrieves historical features", "Feast API")
+Rel(airflow, spark, "Schedules batch jobs")
+Rel(airflow, feast_redis, "Materializes features through Feast")
+Rel(app_user, forecast_api, "Requests a forecast", "HTTP/JSON")
+Rel(forecast_api, feast_online, "Retrieves online features", "Feast SDK")
+
+Rel(source_db, cdc, "Streams database changes")
+Rel(cdc, kafka, "Publishes raw CDC / sinks online features")
+Rel(kafka, flink, "Streams raw and clean records")
+Rel(flink, kafka, "Publishes clean and online-feature records")
+Rel(kafka, schema, "Uses record schemas")
+Rel(spark, s3, "Reads and writes lake data", "S3 API")
+Rel(spark, datamart, "Writes curated aggregates", "JDBC")
+Rel(trino, s3, "Queries lake data", "S3 / Hive")
+Rel(trino, datamart, "Queries curated data", "JDBC")
+Rel(feast_offline, datamart, "Reads historical features", "PostgreSQL")
+Rel(feast_online, feast_redis, "Reads online features", "Redis protocol")
+Rel(feast_online, feast_registry, "Loads feature definitions", "gRPC")
+Rel(feast_offline, feast_registry, "Loads feature definitions", "gRPC")
+Rel(feast_registry, feast_registry_db, "Persists registry", "PostgreSQL")
+
+SHOW_LEGEND()
+@enduml

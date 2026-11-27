@@ -1,0 +1,33 @@
+@startuml NYC_Taxi_C4_Forecast_API
+!include <C4/C4_Component>
+!include <tupadr3/font-awesome-5/users>
+!include <tupadr3/font-awesome-5/server>
+!include <tupadr3/font-awesome-5/database>
+!include <tupadr3/font-awesome-5/cogs>
+!include <tupadr3/font-awesome-5/chart_bar>
+LAYOUT_LANDSCAPE()
+HIDE_STEREOTYPE()
+
+AddBoundaryTag("api", $bgColor="#E7F7F5", $fontColor="#0F766E", $borderColor="#0F766E", $legendText="Forecast API")
+AddElementTag("api", $bgColor="#CCFBF1", $fontColor="#134E4A", $borderColor="#0F766E", $sprite="server")
+
+Person_Ext(client, "API Client", "Requests a taxi demand forecast", $sprite="users")
+Container(feast_online, "Feast Online Server", "Feast", "Serves online features from Redis", $sprite="database")
+
+Container_Boundary(api, "Ride Forecast API · FastAPI", $tags="api") {
+  Component(endpoint, "Forecast Endpoint", "POST /forecast", "Accepts zone, taxi type, and forecast horizon", $sprite="server", $tags="api")
+  Component(validation, "Request Validation", "Pydantic", "Validates pickup zone, taxi type, and horizon", $sprite="cogs", $tags="api")
+  Component(feature_client, "Online Feature Client", "Feast SDK", "Retrieves current features by zone and taxi type", $sprite="database", $tags="api")
+  Component(predictor, "Demand Predictor", "joblib model / fallback", "Uses the trained model or extrapolates recent demand", $sprite="cogs", $tags="api")
+  Component(response, "Forecast Response", "Pydantic", "Returns predicted rides, feature timestamp, and prediction method", $sprite="chart_bar", $tags="api")
+}
+
+Rel(client, endpoint, "Submits a forecast request", "HTTP/JSON")
+Rel(endpoint, validation, "Validates request")
+Rel(validation, feature_client, "Passes validated entity keys")
+Rel(feature_client, feast_online, "Retrieves features", "Feast SDK")
+Rel(feature_client, predictor, "Provides online features")
+Rel(predictor, response, "Provides predicted demand")
+Rel(response, client, "Returns forecast", "HTTP/JSON")
+SHOW_LEGEND()
+@enduml
