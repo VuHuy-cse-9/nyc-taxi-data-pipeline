@@ -11,6 +11,7 @@ From the repository root, build the batch image before running DAG tasks:
 ```bash
 docker build -f src/offline_pipeline/batch_engine/Dockerfile -t doan-batch_processor:latest .
 docker compose -f docker-compose.offline.yaml up -d
+docker compose -f docker-compose.spark.yaml up -d
 docker compose -f docker-compose.offline.yaml logs -f airflow-scheduler airflow-worker
 ```
 
@@ -18,7 +19,7 @@ The web UI is available at `http://localhost:8085`. Use `airflow dags list`, `ai
 
 ## DAG Conventions and Contracts
 
-Use four-space indentation, `snake_case` identifiers, and explicit task IDs ending in the taxi type and stage. Preserve the `@monthly` schedule, matching data intervals across source and dashboard DAGs, and `catchup=True` unless the scheduling policy intentionally changes. DockerOperator tasks must use the `doan-batch_processor:latest` image, `doan_nyc_network`, and environment variables compatible with `src/offline_pipeline/batch_engine/configs/config.py`. Keep source stages consistent across the three taxi DAGs. The dashboard DAG must use one `ExternalTaskSensor` for each validation task and wait for all three sensors plus dashboard partition setup before aggregation.
+Use four-space indentation, `snake_case` identifiers, and explicit task IDs ending in the taxi type and stage. Preserve the `@monthly` schedule, matching data intervals across source and dashboard DAGs, and `catchup=True` unless the scheduling policy intentionally changes. Compose DAGs use DockerOperator with the local batch image and `doan_nyc_network`; Kubernetes DAGs live under `dags/kubernetes/`, use KubernetesPodOperator with the versioned Harbor image, and are loaded separately by the Airflow Helm deployment. Keep source stages consistent across both variants. The dashboard DAG must use one `ExternalTaskSensor` for each validation task and wait for all three sensors plus dashboard partition setup before aggregation.
 
 The dashboard sensors currently normalize the dashboard logical date to midnight and look for the source task at that exact logical date. Scheduled monthly runs use midnight; manual runs at another time on the same calendar date will not match. The sensor does not filter by `scheduled__` or `manual__` run ID and does not search for the latest successful run that day. Defer that behavior until a custom sensor can query the authenticated Airflow public API; Airflow 3 task code must not query the metadata database ORM directly.
 
