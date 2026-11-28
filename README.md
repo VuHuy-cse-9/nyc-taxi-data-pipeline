@@ -2,9 +2,11 @@
 
 ## Architecture
 
-The architecture overview is grouped into colored platform layers, with C4 context, container, and component views for detail. See the [diagram guide](assets/architecture/README.md) for the rendered figure and source files.
+The overview shows how taxi data moves from customer databases through batch and streaming workloads, and how consumers reach the platform through NGINX Ingress. The group boundaries show which services run in Kubernetes and which run in Docker Compose.
 
-![NYC Taxi Data Platform system architecture](assets/architecture/platform-overview.svg)
+[![NYC Taxi Data Platform architecture showing customer systems, Kubernetes workloads, and Docker Compose services](assets/architecture.png)](assets/architecture.png)
+
+[Editable draw.io diagram](assets/architecture.drawio) · [C4 context, container, and component views](assets/architecture/README.md)
 
 ## Table of Contents
 - [Section 1: Dataset](#section-1-dataset)
