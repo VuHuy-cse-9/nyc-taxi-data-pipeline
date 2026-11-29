@@ -19,7 +19,7 @@ HARBOR_CREDENTIALS_ID="${HARBOR_CREDENTIALS_ID:-nyc-data-platform-harbor-access-
 HARBOR_REGISTRY_URL="${HARBOR_REGISTRY_URL:-http://localhost:5000}"
 HARBOR_IMAGE="${HARBOR_IMAGE:-localhost:5000/nyc-data-platform}"
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git}"
-GITHUB_BRANCH="${GITHUB_BRANCH:-main}"
+GITHUB_BRANCH="${GITHUB_BRANCH:-dev}"
 JENKINS_USER_ID="${JENKINS_USER_ID:-$JENKINS_USER}"
 JENKINS_USER_TIMEZONE="${JENKINS_USER_TIMEZONE:-Asia/Ho_Chi_Minh}"
 JENKINS_URL="${JENKINS_URL%/}"
@@ -232,7 +232,40 @@ for pipeline in "${PIPELINES[@]}"; do
         "$job_url/api/json")"
 
     if [[ "$status" == '200' ]]; then
-        printf 'Exists, leaving unchanged: %s/%s\n' "$JOB_FOLDER" "$job_name"
+        existing_config="$WORK_DIR/existing-$job_name.xml"
+        curl --silent --show-error --fail "${AUTH_ARGS[@]}" \
+            "$job_url/config.xml" >"$existing_config"
+        PIPELINE_BRANCH="$GITHUB_BRANCH" python3 - "$existing_config" <<'PYBRANCH'
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+path = sys.argv[1]
+tree = ET.parse(path)
+root = tree.getroot()
+branch = root.find("definition/scm/branches/hudson.plugins.git.BranchSpec/name")
+if branch is None:
+    raise SystemExit(f"Could not find SCM branch in {path}")
+branch.text = f"*/{os.environ['PIPELINE_BRANCH']}"
+ET.indent(tree, space="  ")
+tree.write(path, encoding="UTF-8", xml_declaration=True)
+PYBRANCH
+        update_args=(--silent --show-error --output "$WORK_DIR/update-response" --write-out '%{http_code}'
+            --request POST --header 'Content-Type: application/xml'
+            --data-binary "@$existing_config")
+        if [[ -n "$CRUMB_HEADER" ]]; then
+            update_args+=(--header "$CRUMB_HEADER")
+        fi
+        update_status="$(curl "${AUTH_ARGS[@]}" "${update_args[@]}" \
+            "$job_url/config.xml")"
+        if [[ "$update_status" != '200' ]]; then
+            printf 'Failed to update SCM branch for %s/%s (HTTP %s):\n' \
+                "$JOB_FOLDER" "$job_name" "$update_status" >&2
+            cat "$WORK_DIR/update-response" >&2
+            exit 1
+        fi
+        printf 'Updated existing job branch to %s: %s/%s\n' \
+            "$GITHUB_BRANCH" "$JOB_FOLDER" "$job_name"
         continue
     elif [[ "$status" != '404' ]]; then
         printf 'Could not inspect %s/%s (HTTP %s). Check Jenkins URL and API permissions.\n' "$JOB_FOLDER" "$job_name" "$status" >&2

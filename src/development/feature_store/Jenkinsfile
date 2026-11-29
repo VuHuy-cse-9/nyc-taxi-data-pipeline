@@ -36,6 +36,7 @@ pipeline {
                     }
                     return currentBuild.number == 1 || changedPaths.any { path ->
                             path.startsWith('src/development/feature_store/') ||
+                            path == 'src/development/feature_store/Jenkinsfile' ||
                             path.startsWith('helm/feast-api/')
                     }
                 }
@@ -60,7 +61,7 @@ pipeline {
             when {
                 allOf {
                     expression {
-                        (env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main') == 'main'
+                        (env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main') == 'dev'
                     }
                     expression {
                         def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
@@ -68,6 +69,7 @@ pipeline {
                         }
                         return currentBuild.number == 1 || changedPaths.any { path ->
                             path.startsWith('src/development/feature_store/') ||
+                                path == 'src/development/feature_store/Jenkinsfile' ||
                                 path.startsWith('helm/feast-api/')
                         }
                     }
@@ -79,7 +81,7 @@ pipeline {
                       --namespace feature-store \\
                       --values helm/feast-api/values.yaml \\
                       --set-string image.repository=${env.HARBOR_IMAGE}/development-feature-store \\
-                      --set-string image.tag=1.${env.BUILD_NUMBER} \\
+                      --set-string image.tag=1.${env.BUILD_NUMBER}${env.BRANCH_NAME == 'dev' ? '-dev' : ''} \\
                       --set imagePullSecrets[0].name=harbor-image-pull \\
                       --wait --timeout 10m
                 """
