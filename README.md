@@ -84,39 +84,17 @@ kubectl get ingress -A
 
 The three monthly source DAGs ingest NYC TLC trip files and publish reusable ride-level datasets in the MinIO lakehouse. A team adds a datamart DAG when it needs to select, standardize, or aggregate those shared datasets for a specific use case. Team A's dashboard DAG is one example. It reads the validated trips and publishes monthly metrics to PostgreSQL for Superset.
 
-```mermaid
-flowchart TD
-    TLC["NYC TLC · Monthly trip Parquet files"]
-    subgraph SourceDAGs["Reusable monthly lakehouse DAGs"]
-        Green["green_taxi_k8s_dag"]
-        Yellow["yellow_taxi_k8s_dag"]
-        FHVHV["fhvhv_taxi_k8s_dag"]
-    end
-    TLC --> Green
-    TLC --> Yellow
-    TLC --> FHVHV
-    Green --> Lakehouse
-    Yellow --> Lakehouse
-    FHVHV --> Lakehouse
-    Lakehouse["MinIO lakehouse · raw, preprocessed, and validated trips"]
-    Lakehouse -->|"Read validated trips"| TeamDAG["Team-specific datamart DAG · Team A dashboard"]
-    TeamDAG -->|"Write dashboard metrics"| Datamart["PostgreSQL datamart"]
-```
+[![Airflow source DAGs feed the shared MinIO lakehouse and the Team A PostgreSQL datamart](assets/readme-diagrams/airflow-dag-flow.png)](assets/readme-diagrams/airflow-dag-flow.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/airflow-dag-flow.drawio)
 
 #### Source DAG example · Green Taxi
 
 Each source DAG follows the same sequence. Airflow checks the monthly source file, then a Kubernetes task pod downloads it and uploads the raw Parquet file to MinIO. Preprocessing and validation task pods submit their work through Spark Connect. Both stages write Parquet datasets to the `data-warehouse` bucket.
 
-```mermaid
-flowchart TD
-    TLC["NYC TLC · green_tripdata_2025-11.parquet"] --> Check["Airflow · Check file availability"]
-    Check --> Ingest["Task pod · Download and upload"]
-    Ingest -->|"Write raw Parquet file"| Raw["MinIO data-lake · green_taxi/"]
-    Raw -->|"Read raw trips"| Preprocess["Spark · Normalize fields"]
-    Preprocess -->|"Write preprocessed Parquet dataset"| Prepared["MinIO data-warehouse · preprocessed_parquet_green_taxi/"]
-    Prepared -->|"Read preprocessed trips"| Validate["Spark · Apply quality rules and deduplicate"]
-    Validate -->|"Write validated Parquet dataset"| Validated["MinIO data-warehouse · validated_green_taxi/"]
-```
+[![The Green Taxi source DAG checks the TLC file, ingests raw Parquet, and runs Spark preprocessing and validation](assets/readme-diagrams/green-taxi-source-dag.png)](assets/readme-diagrams/green-taxi-source-dag.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/green-taxi-source-dag.drawio)
 
 Each MinIO path shown is under the `nyc_taxi_dataset/` prefix in its bucket. For this example, the preprocessed Spark output is under `preprocessed_parquet_green_taxi/11_2025/` and the validated Spark output is under `validated_green_taxi/11_2025.parquet/`.
 
@@ -124,22 +102,9 @@ Each MinIO path shown is under the `nyc_taxi_dataset/` prefix in its bucket. For
 
 Team A needs monthly dashboard metrics by taxi type and pickup zone. Its `team_a_dashboard_k8s_dag` runs monthly and uses one sensor per source DAG to wait for successful validation for the same reporting month. The partition task prepares PostgreSQL independently. Once the three sensors and the partition task succeed, Spark reads the validated Parquet, aligns the fields used in the dashboard, and aggregates trip counts, revenue, average fare, distance, and duration.
 
-```mermaid
-flowchart TD
-    Green["Green Taxi validation"] --> Sensors
-    Yellow["Yellow Taxi validation"] --> Sensors
-    FHVHV["FHVHV validation"] --> Sensors
+[![Three same-month validation sensors and PostgreSQL partition preparation gate the Spark aggregation for the Team A dashboard](assets/readme-diagrams/team-a-dashboard-dag.png)](assets/readme-diagrams/team-a-dashboard-dag.png)
 
-    subgraph DashboardDAG["team_a_dashboard_k8s_dag"]
-        Sensors["Three sensors · Wait for same-month validation"] --> Aggregate
-        Partition["Create the reporting-month partition in PostgreSQL"] --> Aggregate
-        Aggregate["Spark · Select and align trip fields, then compute dashboard metrics"]
-    end
-
-    MinIO["MinIO data-warehouse · Validated Parquet for all three sources"] -->|"Read reporting month"| Aggregate
-    Aggregate -->|"Replace reporting-month rows, inserting via JDBC"| Table["PostgreSQL · public.team_a_monitoring_dashboard"]
-    Table --> Dashboard["Superset · NYC Taxi Monthly Operations"]
-```
+[Editable draw.io diagram](assets/readme-diagrams/team-a-dashboard-dag.drawio)
 
 The datamart stores one aggregate row per reporting month, taxi type, and pickup zone. Other teams can build their own datamart DAGs from the same validated trip datasets. [Kubernetes DAGs](src/offline_pipeline/orchestrator/dags/kubernetes)
 
@@ -149,19 +114,9 @@ Trino queries the lake and warehouse through Hive Metastore and exposes the data
 
 The Compose stack runs a Spark Connect server, a standalone master, and one worker. Spark Connect hosts the driver. The master allocates executor resources on the worker, and the driver schedules tasks on the executors.
 
-```mermaid
-flowchart TD
-    Airflow["Kubernetes · Airflow task pod with PySpark client"]
-    subgraph Spark["Docker Compose · Spark standalone cluster"]
-        Connect["spark-connect · Spark Connect server and driver"]
-        Master["spark-master · Cluster manager"]
-        Worker["spark-worker · Runs executors"]
-        Connect -->|"Requests resources on port 7077"| Master
-        Master -->|"Allocates executors"| Worker
-        Connect -->|"Schedules tasks"| Worker
-    end
-    Airflow -->|"Spark Connect gRPC on host port 15002"| Connect
-```
+[![An Airflow task pod submits jobs to Spark Connect, and the standalone master allocates executors on the worker](assets/readme-diagrams/spark-cluster.png)](assets/readme-diagrams/spark-cluster.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/spark-cluster.drawio)
 
 The [Spark Master UI](http://localhost:18081) lists workers and applications. The example below shows one registered worker.
 
@@ -199,21 +154,9 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
 
 ### Streaming overview
 
-```mermaid
-flowchart TD
-    Sources["Taxi company databases · Green, Yellow, and FHVHV"]
-    Sources -->|"Capture trip changes with Debezium"| Raw["Kafka · Raw change events"]
-    Raw --> Flink["Flink · Normalize trips and compute windowed features"]
-    Flink --> Features["Kafka · online-feature"]
-    Features -->|"Kafka Connect JDBC sink"| Datamart["PostgreSQL · public.online_feature"]
+[![Taxi database changes pass through Debezium, Kafka, and Flink to PostgreSQL for live analytics and forecast serving](assets/readme-diagrams/streaming-overview.png)](assets/readme-diagrams/streaming-overview.png)
 
-    Datamart -->|"Query latest feature windows"| Superset["Superset · Live feature charts"]
-    Superset --> Analytics["Product owners and data analysts"]
-    Datamart -->|"Feast materialization"| OnlineStore["Redis · Online feature store"]
-    OnlineStore --> Feast["Feast Online API"]
-    Feast --> Forecast["Ride forecast API"]
-    Forecast --> Clients["Applications requesting demand forecasts"]
-```
+[Editable draw.io diagram](assets/readme-diagrams/streaming-overview.drawio)
 
 The streaming pipeline turns changes in customer databases into demand, fleet mix, vehicle flow, and speed metrics. Superset queries the PostgreSQL datamart for its live feature charts. For inference, Feast materializes features from PostgreSQL into Redis, and the ride forecast API requests the latest values through the Feast Online API. [Feast feature store](#feast-feature-store)
 
@@ -221,44 +164,9 @@ The streaming pipeline turns changes in customer databases into demand, fleet mi
 
 The demo simulates three customer companies. Each generator represents a company's application continuously inserting trips into its own database. The data platform captures those changes and publishes them to Kafka for analytics and feature computation. The company systems all run in Docker Compose for the demo. The platform's Cassandra connector also runs in Compose so it can access local CDC files.
 
-```mermaid
-flowchart TD
-    subgraph Customers["Simulated customer companies · Docker Compose"]
-        subgraph YellowCompany["Yellow Taxi company"]
-            YellowGen["Trip generator"] -->|"Insert trips"| Cassandra["Cassandra · CDC-enabled table"]
-        end
-        subgraph GreenCompany["Green Taxi company"]
-            GreenGen["Trip generator"] -->|"Insert trips"| Postgres["PostgreSQL · Logical WAL"]
-        end
-        subgraph FHVHVCompany["High-volume for-hire vehicle company"]
-            FhvhvGen["Trip generator"] -->|"Insert trips"| Mongo["MongoDB · rs0 replica set"]
-        end
-    end
+[![The three simulated taxi providers publish Cassandra, PostgreSQL, and MongoDB changes to raw Kafka topics through Debezium](assets/readme-diagrams/data-sources-cdc.png)](assets/readme-diagrams/data-sources-cdc.png)
 
-    subgraph Platform["NYC Taxi Data Platform"]
-        CassandraCDC["Standalone Debezium Cassandra CDC · Compose"]
-        subgraph K8s["Kubernetes"]
-            subgraph Connect["Shared Debezium Connect worker"]
-                PGConnector["PostgreSQL connector · pgoutput"]
-                MongoConnector["MongoDB connector"]
-            end
-            Nginx["NGINX · Kafka TCP proxy on port 30092"]
-            subgraph Kafka["Kafka · Raw topics"]
-                YellowTopic["raw.default.yellow_taxi"]
-                GreenTopic["raw.public.green_taxi"]
-                MongoTopic["raw.datasource3.fhvhv_taxi"]
-            end
-            Nginx --> YellowTopic
-            PGConnector --> GreenTopic
-            MongoConnector --> MongoTopic
-        end
-        CassandraCDC -->|"Kafka producer"| Nginx
-    end
-
-    Cassandra -.->|"CDC commit log files"| CassandraCDC
-    Postgres -->|"Logical WAL · host port 10001"| PGConnector
-    Mongo -->|"Replica-set change stream · host port 27017"| MongoConnector
-```
+[Editable draw.io diagram](assets/readme-diagrams/data-sources-cdc.drawio)
 
 - **PostgreSQL** enables `wal_level=logical`. Debezium uses `pgoutput`, the `debezium_green_taxi` replication slot, and a filtered publication for `public.green_taxi`.
 - **MongoDB** runs a single-member replica set named `rs0`. It advertises `K8S_SOURCE_DB_HOST` so the source connector can open a change stream for `datasource3.fhvhv_taxi` from Kubernetes. A one-shot Compose service registers both source connectors through the Connect REST API. [Debezium deployment guide](helm/debezium/README.md)
@@ -268,35 +176,17 @@ flowchart TD
 
 Three PyFlink applications parse, validate, and normalize CDC records. Each writes to its own clean Kafka topic. The fourth consumes all three clean topics and computes demand, counts by taxi type, inflow and outflow, and trip-speed statistics over 60-second event-time windows that advance every 50 seconds.
 
-```mermaid
-flowchart TD
-    RawGreen["Kafka · raw.public.green_taxi"] --> Green["Flink · preprocess-green"]
-    RawYellow["Kafka · raw.default.yellow_taxi"] --> Yellow["Flink · preprocess-yellow"]
-    RawFhvhv["Kafka · raw.datasource3.fhvhv_taxi"] --> Fhvhv["Flink · preprocess-fhvhv"]
-    Green --> CleanGreen["clean.green_taxi"]
-    Yellow --> CleanYellow["clean.yellow_taxi"]
-    Fhvhv --> CleanFhvhv["clean.fhvhv_taxi"]
-    CleanGreen --> Features["Flink · online-taxi-features"]
-    CleanYellow --> Features
-    CleanFhvhv --> Features
-    Features --> Output["Kafka · online-feature"]
-    Output --> Sink["Kafka Connect · JDBC sink"]
-    Sink --> Datamart["PostgreSQL · public.online_feature"]
-```
+[![Three Flink preprocessing jobs publish clean Kafka topics for the windowed feature job and PostgreSQL sink](assets/readme-diagrams/flink-jobs.png)](assets/readme-diagrams/flink-jobs.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/flink-jobs.drawio)
 
 ### Flink clusters
 
 The Flink Kubernetes Operator manages four application clusters in the `flink` namespace, one per `FlinkDeployment`. Each cluster has its own JobManager, TaskManager pods, and REST service. The diagram shows what the operator deploys for each application. [Flink Helm settings](helm/flink-operator/values.yaml)
 
-```mermaid
-flowchart TD
-    Operator["Flink Kubernetes Operator"] -->|"Reconciles one resource per application"| Resource["FlinkDeployment"]
-    Resource --> Manager
-    subgraph Application["One Flink application cluster"]
-        Rest["REST service and Web UI"] --> Manager["JobManager · Coordinates the job"]
-        Manager -->|"Schedules subtasks"| Workers["TaskManager pods · Execute subtasks"]
-    end
-```
+[![The Flink Operator reconciles each FlinkDeployment into an application cluster with a REST service, JobManager, and TaskManager pods](assets/readme-diagrams/flink-clusters.png)](assets/readme-diagrams/flink-clusters.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/flink-clusters.drawio)
 
 The [Flink Web UI](http://flink.localhost:8080) routes to the `online-taxi-features` application. This screenshot from an earlier run shows how the Flink UI displays a streaming job's operator graph.
 
@@ -331,23 +221,9 @@ Check the aggregate job in the Flink UI, verify topic activity in [Confluent Con
 
 Product owners use the **NYC Taxi Monthly Operations** dashboard to track trips, revenue, fares, and pickup-zone activity by month and taxi type. Data analysts use **SQL Lab** to write queries against **NYC Taxi Datamart** or select **Trino Query Engine** to explore the `datamart`, `dwh`, `silver`, and `cassandra` catalogs.
 
-```mermaid
-flowchart TD
-    PO["Product owner"] --> Dashboard
-    Analyst["Data analyst"] --> SQLLab
+[![Superset dashboard and SQL Lab connections to PostgreSQL and Trino, with the catalogs exposed through Trino](assets/readme-diagrams/superset-sql-lab.png)](assets/readme-diagrams/superset-sql-lab.png)
 
-    subgraph Superset["Apache Superset"]
-        Dashboard["NYC Taxi Monthly Operations dashboard"]
-        SQLLab["SQL Lab"]
-    end
-
-    Dashboard -->|"Query public.team_a_monitoring_dashboard"| Datamart["Datamart PostgreSQL"]
-    SQLLab -->|"NYC Taxi Datamart connection"| Datamart
-    SQLLab -->|"Trino Query Engine connection"| Trino["Trino"]
-    Trino -->|"datamart catalog"| Datamart
-    Trino -->|"dwh and silver catalogs"| Lake["MinIO · data files<br/>Hive Metastore · table metadata"]
-    Trino -->|"cassandra catalog"| Cassandra["Cassandra · Yellow Taxi source"]
-```
+[Editable draw.io diagram](assets/readme-diagrams/superset-sql-lab.drawio)
 
 Airflow's monthly dashboard DAG writes the aggregates used by the dashboard. Superset connects directly to the datamart for those charts and keeps its own users, dashboards, and connection settings in a separate metadata PostgreSQL database.
 
@@ -368,21 +244,9 @@ Open [Superset](http://superset.localhost:8080) for the dashboard and SQL Lab, o
 
 Feast serves the same feature definitions for training and inference. The PostgreSQL offline source is `public.online_feature`, which the Kafka Connect sink fills with Flink's windowed demand, fleet, flow, and trip-speed aggregates. Feast uses `window_end` as the feature event timestamp and keys features by pickup zone (`pulocationid`) and `taxi_type`.
 
-```mermaid
-flowchart TD
-    Flink["Flink windowed features"] -->|"Kafka online-feature topic and JDBC sink"| History["PostgreSQL offline store · public.online_feature"]
-    Scheduler["Airflow · feast_materialization_dag"] -->|"Every minute in the Compose setup"| Materialize["Feast · materialize-incremental"]
-    History -->|"Read new feature rows"| Materialize
-    Materialize -->|"Update latest features by zone and taxi type"| Redis["Redis online store"]
+[![Feast reads historical features from PostgreSQL for training and materializes the latest features to Redis for inference](assets/readme-diagrams/feast-feature-store.png)](assets/readme-diagrams/feast-feature-store.png)
 
-    Scientist["Data scientist · training notebook"] -->|"Entities and observation timestamps"| Offline["Feast Offline API · Arrow Flight"]
-    Offline -->|"Point-in-time query"| History
-    Offline -->|"Historical feature dataset"| Scientist
-
-    Serving["Ride forecast API · model inference"] -->|"Pickup zone and taxi type"| Online["Feast Online API · HTTP"]
-    Online -->|"Look up latest materialized features"| Redis
-    Online -->|"Feature values for inference"| Serving
-```
+[Editable draw.io diagram](assets/readme-diagrams/feast-feature-store.drawio)
 
 - **Training** uses `get_historical_features` via the Offline API on port `8815`. Feast retrieves features available at each observation timestamp so the training notebook can build a point-in-time dataset. [Taxi demand training notebook](src/development/notebooks/taxi_demand_training.ipynb)
 - **Inference** uses `get_online_features` via the Online API on port `6566`. The forecast service retrieves the latest materialized features for a pickup zone and taxi type from Redis. [Ride forecast API](src/development/ride_forcaster_app/README.md)
@@ -432,18 +296,9 @@ Use CD for selected long-running Kubernetes workloads. Airflow batch tasks launc
 
 ### Metrics with Prometheus and Grafana
 
-```mermaid
-flowchart TD
-    Cluster["Kubernetes · kubelet, kube-state-metrics, node exporter"] --> Prometheus
-    Nginx["NGINX Ingress controller metrics"] --> Targets
-    Jenkins["Jenkins Prometheus plugin · /prometheus/"] --> Targets
-    Trino["Trino · JMX exporter"] --> Targets
-    Superset["Superset StatsD metrics"] --> Exporter["StatsD exporter"] --> Targets
-    Feast["Feast Online API · optional metrics endpoint"] -.-> Targets
-    Targets["Application targets discovered through ServiceMonitors"] --> Prometheus["Prometheus · Scrape and store metrics"]
-    Spark["Spark master, applications, worker, and Connect driver · optional"] -.->|"Static scrape targets"| Prometheus
-    Prometheus -->|"PromQL data source"| Grafana["Grafana · Kubernetes and application dashboards"]
-```
+[![Prometheus scrapes Kubernetes and application metrics for Grafana, with optional targets for Feast and Spark](assets/readme-diagrams/prometheus-grafana-metrics.png)](assets/readme-diagrams/prometheus-grafana-metrics.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/prometheus-grafana-metrics.drawio)
 
 The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and Grafana in `monitoring`. The stack collects Kubernetes and node metrics. Prometheus discovers application endpoints through `ServiceMonitor` objects labeled `release: prometheus-stack`. The Jenkins overlay enables its metrics plugin. Feast metrics require deployment of the Feast API and its optional online ServiceMonitor with the same label.
 
@@ -475,15 +330,9 @@ Open [Grafana](http://grafana.localhost:8080) and run the Prometheus query `up` 
 
 ### Centralized logging with the Elastic Stack
 
-```mermaid
-flowchart TD
-    Apps["Kubernetes workloads · Airflow, Flink, Kafka, Jenkins, and other pods"]
-    Apps -->|"Container stdout and stderr"| NodeLogs["Node container logs"]
-    NodeLogs --> Filebeat["Filebeat DaemonSet · Collect logs and add Kubernetes metadata"]
-    Filebeat -->|"Beats input on port 5044"| Logstash["Logstash · Parse log events"]
-    Logstash --> Elasticsearch["Elasticsearch · Daily kubernetes-logs indices"]
-    Elasticsearch --> Kibana["Kibana · Discover and Application Services Logs dashboard"]
-```
+[![Kubernetes container logs flow through Filebeat, Logstash, and Elasticsearch to Kibana](assets/readme-diagrams/elastic-stack-logging.png)](assets/readme-diagrams/elastic-stack-logging.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/elastic-stack-logging.drawio)
 
 Elastic Cloud on Kubernetes (ECK) manages Filebeat, Logstash, Elasticsearch, and Kibana. Filebeat reads Kubernetes container logs across namespaces and adds pod, container, and namespace metadata. Logstash extracts log levels when present and indexes events in Elasticsearch as `kubernetes-logs-YYYY.MM.dd`. In Kibana, the **Application Services Logs** dashboard shows log volume, counts by namespace, recent messages, and errors. [Logging stack guide and dashboard](helm/eck-stack/README.md#application-services-logs-dashboard)
 
