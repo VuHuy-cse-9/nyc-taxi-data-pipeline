@@ -77,43 +77,68 @@ kubectl get ingress -A
 
 ### Airflow DAG flow
 
-Each monthly source DAG checks that its raw NYC TLC Parquet file is available, downloads it into MinIO's `data-lake` bucket, and runs preprocessing and validation in Spark. Both Spark stages write Parquet to `data-warehouse`. The dashboard DAG uses one sensor per source to wait for successful validation for the same month.
+#### How the DAGs fit together
+
+The three monthly source DAGs ingest NYC TLC trip files and publish reusable ride-level datasets in the MinIO lakehouse. A team adds a datamart DAG when it needs to select, standardize, or aggregate those shared datasets for a specific use case. Team A's dashboard DAG is one example. It reads the validated trips and publishes monthly metrics to PostgreSQL for Superset.
 
 ```mermaid
 flowchart TD
-    TLC["NYC TLC · Raw monthly Parquet files"]
-    subgraph Green["green_taxi_k8s_dag"]
-        G1["Check file"] --> G2["Ingest to data-lake"]
-        G2 --> G3["Spark · Preprocess"]
-        G3 --> G4["Spark · Validate"]
+    TLC["NYC TLC · Monthly trip Parquet files"]
+    subgraph SourceDAGs["Reusable monthly lakehouse DAGs"]
+        Green["green_taxi_k8s_dag"]
+        Yellow["yellow_taxi_k8s_dag"]
+        FHVHV["fhvhv_taxi_k8s_dag"]
     end
-    subgraph Yellow["yellow_taxi_k8s_dag"]
-        Y1["Check file"] --> Y2["Ingest to data-lake"]
-        Y2 --> Y3["Spark · Preprocess"]
-        Y3 --> Y4["Spark · Validate"]
-    end
-    subgraph FHVHV["fhvhv_taxi_k8s_dag"]
-        F1["Check file"] --> F2["Ingest to data-lake"]
-        F2 --> F3["Spark · Preprocess"]
-        F3 --> F4["Spark · Validate"]
-    end
-    TLC --> G1
-    TLC --> Y1
-    TLC --> F1
-
-    subgraph Dashboard["team_a_dashboard_k8s_dag"]
-        WaitGreen["Wait for Green validation"] --> Aggregate["Spark · Read validated Parquet and aggregate"]
-        WaitYellow["Wait for Yellow validation"] --> Aggregate
-        WaitFHVHV["Wait for FHVHV validation"] --> Aggregate
-        Partition["Create monthly PostgreSQL partition"] --> Aggregate
-    end
-    G4 --> WaitGreen
-    Y4 --> WaitYellow
-    F4 --> WaitFHVHV
-    Aggregate -->|"Write monthly aggregates via JDBC"| Datamart["PostgreSQL · public.team_a_monitoring_dashboard"]
+    TLC --> Green
+    TLC --> Yellow
+    TLC --> FHVHV
+    Green --> Lakehouse
+    Yellow --> Lakehouse
+    FHVHV --> Lakehouse
+    Lakehouse["MinIO lakehouse · raw, preprocessed, and validated trips"]
+    Lakehouse -->|"Read validated trips"| TeamDAG["Team-specific datamart DAG · Team A dashboard"]
+    TeamDAG -->|"Write dashboard metrics"| Datamart["PostgreSQL datamart"]
 ```
 
-Airflow performs the file checks. Ingestion and partition creation run in Kubernetes task pods, while the preprocessing, validation, and aggregation pods submit work through Spark Connect. Once all three sensors and partition creation succeed, the aggregation task reads the validated files for that month, groups trips by taxi type and pickup zone, and replaces the month's dashboard rows. [Kubernetes DAGs](src/offline_pipeline/orchestrator/dags/kubernetes)
+#### Source DAG example · Green Taxi
+
+Each source DAG follows the same sequence. Airflow checks the monthly source file, then a Kubernetes task pod downloads it and uploads the raw Parquet file to MinIO. Preprocessing and validation task pods submit their work through Spark Connect. Both stages write Parquet datasets to the `data-warehouse` bucket.
+
+```mermaid
+flowchart TD
+    TLC["NYC TLC · green_tripdata_2025-11.parquet"] --> Check["Airflow · Check file availability"]
+    Check --> Ingest["Task pod · Download and upload"]
+    Ingest -->|"Write raw Parquet file"| Raw["MinIO data-lake · green_taxi/"]
+    Raw -->|"Read raw trips"| Preprocess["Spark · Normalize fields"]
+    Preprocess -->|"Write preprocessed Parquet dataset"| Prepared["MinIO data-warehouse · preprocessed_parquet_green_taxi/"]
+    Prepared -->|"Read preprocessed trips"| Validate["Spark · Apply quality rules and deduplicate"]
+    Validate -->|"Write validated Parquet dataset"| Validated["MinIO data-warehouse · validated_green_taxi/"]
+```
+
+Each MinIO path shown is under the `nyc_taxi_dataset/` prefix in its bucket. For this example, the preprocessed Spark output is under `preprocessed_parquet_green_taxi/11_2025/` and the validated Spark output is under `validated_green_taxi/11_2025.parquet/`.
+
+#### Datamart use case · Team A dashboard
+
+Team A needs monthly dashboard metrics by taxi type and pickup zone. Its `team_a_dashboard_k8s_dag` runs monthly and uses one sensor per source DAG to wait for successful validation for the same reporting month. The partition task prepares PostgreSQL independently. Once the three sensors and the partition task succeed, Spark reads the validated Parquet, aligns the fields used in the dashboard, and aggregates trip counts, revenue, average fare, distance, and duration.
+
+```mermaid
+flowchart TD
+    Green["Green Taxi validation"] --> Sensors
+    Yellow["Yellow Taxi validation"] --> Sensors
+    FHVHV["FHVHV validation"] --> Sensors
+
+    subgraph DashboardDAG["team_a_dashboard_k8s_dag"]
+        Sensors["Three sensors · Wait for same-month validation"] --> Aggregate
+        Partition["Create the reporting-month partition in PostgreSQL"] --> Aggregate
+        Aggregate["Spark · Select and align trip fields, then compute dashboard metrics"]
+    end
+
+    MinIO["MinIO data-warehouse · Validated Parquet for all three sources"] -->|"Read reporting month"| Aggregate
+    Aggregate -->|"Replace reporting-month rows, inserting via JDBC"| Table["PostgreSQL · public.team_a_monitoring_dashboard"]
+    Table --> Dashboard["Superset · NYC Taxi Monthly Operations"]
+```
+
+The datamart stores one aggregate row per reporting month, taxi type, and pickup zone. Other teams can build their own datamart DAGs from the same validated trip datasets. [Kubernetes DAGs](src/offline_pipeline/orchestrator/dags/kubernetes)
 
 Trino queries the lake and warehouse through Hive Metastore and exposes the datamart as a separate catalog.
 
