@@ -1,781 +1,401 @@
 # NYC Taxi Data Platform
 
+This platform processes New York City taxi trip records for analytics and machine learning. Airflow schedules historical processing in Spark, while Debezium, Kafka, and Flink process changes from simulated taxi providers. Trino and Superset provide SQL access and dashboards. Feast defines features for training and inference.
+
+## Contents
+
+- [Architecture](#architecture)
+- [Kubernetes setup](#kubernetes-setup)
+- [Offline pipeline](#offline-pipeline)
+  - [Airflow DAG flow](#airflow-dag-flow)
+  - [Spark cluster](#spark-cluster)
+- [Online pipeline](#online-pipeline)
+  - [Data sources and CDC](#data-sources-and-cdc)
+  - [Flink jobs](#flink-jobs)
+  - [Flink clusters](#flink-clusters)
+- [Analytics and feature serving](#analytics-and-feature-serving)
+  - [Superset dashboards and SQL Lab](#superset-dashboards-and-sql-lab)
+  - [Feast feature store](#feast-feature-store)
+- [Jenkins CI](#jenkins-ci)
+- [Jenkins CD](#jenkins-cd)
+- [Monitoring with Prometheus and Grafana](#monitoring-with-prometheus-and-grafana)
+- [Centralized logging](#centralized-logging)
+
 ## Architecture
 
-The overview shows how taxi data moves from customer databases through batch and streaming workloads, and how consumers reach the platform through NGINX Ingress. The group boundaries show which services run in Kubernetes and which run in Docker Compose.
-
-[![NYC Taxi Data Platform architecture showing customer systems, Kubernetes workloads, and Docker Compose services](assets/architecture.png)](assets/architecture.png)
+[![NYC Taxi Data Platform architecture showing Kubernetes workloads and Docker Compose dependencies](assets/architecture.png)](assets/architecture.png)
 
 [Editable draw.io diagram](assets/architecture.drawio) · [C4 context, container, and component views](assets/architecture/README.md)
 
-## Table of Contents
-- [Section 1: Dataset](#section-1-dataset)
-- [Section 2: Architecture Overview](#section-2-architecture-overview)
-- [Section 3: Offline Pipeline](#section-3-offline-pipeline)
-- [Section 4: Online Pipeline](#section-4-online-pipeline)
-- [Section 5: Conclusion](#section-5-conclusion)
-
-## Section 1: Dataset
-
-### a) Overview
-
-The **NYC Taxi dataset** is a large public transportation dataset released by the NYC Taxi & Limousine Commission(TLC). It captures detailed trip-level records for licensed vehicles operating in **New York City**, and it is widely used for data engineering, analytics, transportation research, and machine learning benchmarking.
-
-The dataset is typically divided into three major trip types:
-
-| **Vehicle Type** | **Description** |
+| Runtime | Services |
 | --- | --- |
-| 🚕 **Yellow taxi** | • Represents traditional street-hail taxis that mainly operate in **Manhattan** and at major airports.
-| |• Trips are usually shorter and denser in central business districts.
-| |• Contains detailed fare breakdowns (tax, tolls, surcharges). |
-| 🚕 **Green Taxi** | • Also called **Boro taxis**, designed to improve service in outer boroughs (Brooklyn, Queens, Bronx, Staten Island).
-| |• Schema is almost identical to Yellow Taxi, with minor differences in some historical fields.
-| |• Useful for studying geographic service coverage and demand outside Manhattan. |
-| 🚕 **For-Hire Vehicles (FHV)** | • Includes dispatch-based vehicles such as ride-hailing and black car services.
-| |• Focuses more on dispatch and location information rather than fare breakdown.
-| |• Often used to analyze mobility patterns and platform-based transportation demand. |
+| Kubernetes (k3d) | NGINX Ingress, Airflow, Confluent Platform, Debezium Connect, Flink, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack |
+| Docker Compose | MinIO, Hive Metastore, Spark and Spark Connect, Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
+| Optional serving | The Feast online and offline APIs have a Helm chart. The repository also provides a Compose setup for Feast backing services and the ride forecast API. |
 
-### b) Schemas
+The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB.
 
-Yellow & Green Taxi
+## Kubernetes setup
 
-| Feature name | Description | Value type |
-| --- | --- | --- |
-| vendor_id | Provider that recorded the trip | categorical (int/string) |
-| pickup_datetime | Trip start timestamp | timestamp |
-| dropoff_datetime | Trip end timestamp | timestamp |
-| passenger_count | Number of passengers | integer |
-| trip_distance | Trip distance in miles | float |
-| ratecode_id | Rate type applied (standard, JFK, etc.) | categorical (int) |
-| store_and_fwd_flag | Whether record was stored before sending | boolean/string |
-| pickup_location_id | TLC taxi zone ID for pickup | integer |
-| dropoff_location_id | TLC taxi zone ID for dropoff | integer |
-| payment_type | Payment method (cash, card, etc.) | categorical (int) |
-| fare_amount | Base fare | float |
-| extra | Extra surcharges | float |
-| mta_tax | MTA tax amount | float |
-| tip_amount | Tip paid | float |
-| tolls_amount | Tolls paid | float |
-| improvement_surcharge | TLC improvement fee | float |
-| total_amount | Total trip cost | float |
-| congestion_surcharge | Congestion pricing fee | float |
+Run commands from the repository root. The local deployment assumes an existing k3d cluster named `data-platform-cluster`, a `local-path` StorageClass, and host port `8080` routed to the shared NGINX controller. Use `kubectl` and Helm for Kubernetes releases and Docker Compose for the host dependencies. Keep credentials in local env files or Kubernetes Secrets.
 
-For-Hire Vehicle (FHV)
+```bash
+kubectl config use-context k3d-data-platform-cluster
+kubectl get nodes
+kubectl get storageclass local-path
+```
 
-| Feature name | Description | Value type |
-| --- | --- | --- |
-| dispatching_base_num | TLC base license number | string |
-| affiliated_base_num | Affiliated base (if any) | string |
-| pickup_datetime | Trip pickup timestamp | timestamp |
-| dropoff_datetime | Trip dropoff timestamp | timestamp |
-| pickup_location_id | Pickup taxi zone | integer |
-| dropoff_location_id | Dropoff taxi zone | integer |
-| sr_flag | Shared ride indicator | boolean/int |
-
-### c) Online Feature
-
-Beside provided features above, we further compute **real-time (or near-real-time) derived features** computed from trip streams of the NYC Taxi dataset. These features would be useful for Demand forecasting & surge prediction, Mobility pattern analysis, etc.
-
-| **Feature** | **Description** | **Implementation** |
-| --- | --- | --- |
-| Demand per Zone | Total of demand in a zone over a period of time. | Count num requests within a pulocationid using sliding Window. |
-| Fleet Composition per Zone | Proportion of vehicle types currently active in a zone. This can indicate whether this region a 1) Tourist areas (more Yellow) 2) Outer boroughs (more Green/FHV) or 3) App-based dominance (FHV share rising) | % of Green, Yellow, FHV vehicles in a zone over last period of time. |
-| Net Flow of Vehicles Between Zones | Directional movement signal indicating whether vehicles are accumulating or leaving an area. E.g Negative flow = vehicles leaving (potential shortage), positive = influx. | For each zone pair (origin → destination): Compute Net flow = (Outgoing trips) - (Incoming trips) over last hour. |
-| Congestion Proxy via Recent Trip Speeds | Real-time congestion indicator derived from observed travel speeds. For example, Low average speed → high congestion. | Compute average speed of completed trips (distance / duration) ending in last 30 min in a zone. |
-
-
-## Section 2: Architecture Overview
-
-This system comprises three main components
-
-### **a) Data sources**:
-
-![Figure 2: Data sources Architecture.](assets/section2/image1.png)
-
-Figure 2: Data sources Architecture.
-
-This component contains:  1) **Websites** for us to download dataset, 2) Three databases that we simulate the providers of each source (green, yellow, for hire vehicle) are independent, and each use their owned database. The architecture is illustrated in the figure. For the database, specifically, we simulate:
-
-1. PostgreSQL for Green Taxi provider.
-2. Cassandra for Yellow Taxi provider.
-3. MongoDB for For-Hire-Vehicle (FHVHV) provider.
-
-Our system should utilize both 1) offline dataset, that Websites has stored, compressed for all three sources, and 2) Capture real-time data that constantly insert into their database, so we can compute online features.
-
-
-### b) Offline Pipeline
-
-![Figure 3: Overview of offline data pipeline.](assets/section2/image2.png)
-
-Figure 3: Overview of offline data pipeline.
-
-In this component, we design a workflow that ingests offline data on the website, and step by step inserting and transforming them into Data Lake (Bronze), Data warehouse (Silver), and finally data mart (golden), where data analyst team could visualize and bring value to business.
-
-Specifically, we utilize Airflow as an orchestration while all the computation is based on Apache Spark. The data at bronze and silver are stored on Minio in Parquet format for storage optimization. At the final stage, we ingest the datamart in PostgreSQL, so data could be fetched data faster. Additionally, we use Feast (Feature Store) as an abstraction layer on top of the datamart, enabling ML engineers to access features through a consistent API without needing to know the underlying data infrastructure.
-
-Business-targeted users (e.g Data Analyst Team) could use their Visualization tool (e.g Superset) to fetch data from PostgreSQL. Development users could inspect, fetch data in Data Lake, Data Warehouse, or even PostgreSQL via Trino Query Engine.
-
-### c) Online pipeline
-
-This component aims at streaming data (which constantly inserts into Source databases), parsing, transforming, computing online features in real-time, then inserting it into online feature table within Data Mart.
-
-![image.png](assets/section2/image3.png)
-Figure 4: Overview of online data pipeline.
-
-Specifically, given records constantly inserted into source databases (PostgreSQL, MongoDB, and Cassandra), we use Debezium - a platform for change data capture - to capture recent new record with its content and insert into Raw-x-topic.
-
-Given messages within a topic, we design a streaming computation pipeline based on Flink, to fetch messages from topic, parsing message with my desired format, computing online feature using window aggregation technique, joining multiple sources before inserting it back into online-feature-topic.
-
-Finally, we use Kafka Connect as a sink connector to insert online-feature records into datamart.
-
-
-## Section 3: Offline Pipeline
-
-## Local Docker image registry (Harbor)
-
-Use Harbor for development images that Jenkins builds and deploys on this Docker host. Harbor stores image layers locally, avoiding a Docker Hub upload and download for each build. The setup below uses HTTP and is intended for a single development machine. The repository wrapper uses Docker Compose v2.20 or newer.
-
-1. Download the **online installer** for a Harbor release from the [official Harbor releases](https://github.com/goharbor/harbor/releases) and extract it to `src/harbor/installer/`. The installer uses Docker Compose to generate and run Harbor's service stack.
-2. Copy `src/harbor/harbor.yml` to `src/harbor/installer/harbor.yml`. Change both placeholder passwords before installing. The configured data directory is `assets/volumes/harbor`, which is ignored by Git and persists across container restarts.
-3. Configure the Docker Engine on this host to allow the local HTTP registry by adding `"localhost:5000"` to the `insecure-registries` array in `/etc/docker/daemon.json`. Preserve any existing settings, then restart Docker. If Jenkins connects to a different Docker host, apply the setting on that host instead.
-4. Run Harbor's installer once to generate its Compose stack and initialize configuration:
+1. **Install monitoring and ingress.** Follow the [monitoring setup](#monitoring-with-prometheus-and-grafana) first. NGINX, Trino, Superset, and the Jenkins metrics overlay use the Prometheus Operator's `ServiceMonitor` CRD. Then install the shared ingress controller.
 
    ```bash
-   cd src/harbor/installer
-   sudo ./install.sh
+   helm upgrade --install nginx-ingress helm/ingress-nginx -n default \
+     -f helm/ingress-nginx/values.yaml --wait --timeout 10m
+   kubectl get ingressclass nginx
+   kubectl get pods,svc -n nginx-ingress
    ```
 
-   After the installer completes, manage Harbor from the repository root with the checked-in Compose wrapper:
+2. **Configure Harbor and image pulls.** For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images. Match the registry address across the mirror, Secrets, Jenkins settings, and image references. The checked-in values use `192.168.2.21:5000`.
+3. **Install datamart PostgreSQL.** Create the `data-platform` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
 
    ```bash
-   docker compose -f docker-compose.harbor.yaml ps
-   docker compose -f docker-compose.harbor.yaml up -d
-   docker compose -f docker-compose.harbor.yaml down
+   helm upgrade --install datamart helm/postgres -n data-platform \
+     -f helm/postgres/values-k3d.yaml --wait --timeout 10m
+   kubectl exec -i -n data-platform datamart-postgres-0 -- sh -lc \
+     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+     < helm/postgres/online_feature.sql
    ```
 
-   `docker-compose.harbor.yaml` contains Harbor's generated v2.15.5 service stack with config paths adjusted for running it from the repository root. Keep `src/harbor/installer/` in place. If you upgrade Harbor or regenerate its Compose file, update this root file from the newly generated stack as well. Do not use `down -v` unless you intend to remove Harbor's named volumes.
-
-   The Harbor portal is at `http://localhost:5000`. Sign in as `admin` with the password set in `harbor.yml`, then create the `nyc-data-platform` project.
-
-Jenkins uses the host Docker socket (`/var/run/docker.sock`), so build and push to `localhost:5000/nyc-data-platform/<image>:<tag>` from its pipeline. For example:
+4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Trino after MinIO, Hive Metastore, Cassandra, and the datamart are reachable, then deploy Superset.
+5. **Set up operations.** Install [Jenkins](#jenkins-ci) for CI and the [Elastic logging stack](#centralized-logging) for searchable container logs.
 
 ```bash
-docker login localhost:5000
-docker build -t localhost:5000/nyc-data-platform/ride-forecaster:dev .
-docker push localhost:5000/nyc-data-platform/ride-forecaster:dev
+helm list -A
+kubectl get ingress -A
 ```
 
-The Jenkins Compose service builds a small image with the Docker CLI and adds the configured Docker group ID so Jenkins can use the mounted socket. Set `DOCKER_GID` in the environment used by Compose to the host socket's group ID (`stat -c '%g' /var/run/docker.sock`). Add Harbor credentials to Jenkins Credentials and use them for `docker login` in the pipeline. Deployments on this same Docker host can pull the same `localhost:5000/...` reference. For use by other machines, configure Harbor with HTTPS and a resolvable hostname; `localhost` only refers to the machine issuing the registry request. Harbor's installer and HTTP registry setup follow the [official installation guide](https://goharbor.io/docs/main/install-config/run-installer-script/).
+## Offline pipeline
 
-### A. Overview
+### Airflow DAG flow
 
-In this section, we would start up these services:
+Each monthly source DAG checks that its raw NYC TLC Parquet file is available, downloads it into MinIO's `data-lake` bucket, and runs preprocessing and validation in Spark. Both Spark stages write Parquet to `data-warehouse`. The dashboard DAG uses one sensor per source to wait for successful validation for the same month.
 
-Storage Layer:
+```mermaid
+flowchart TD
+    TLC["NYC TLC · Raw monthly Parquet files"]
+    subgraph Green["green_taxi_k8s_dag"]
+        G1["Check file"] --> G2["Ingest to data-lake"]
+        G2 --> G3["Spark · Preprocess"]
+        G3 --> G4["Spark · Validate"]
+    end
+    subgraph Yellow["yellow_taxi_k8s_dag"]
+        Y1["Check file"] --> Y2["Ingest to data-lake"]
+        Y2 --> Y3["Spark · Preprocess"]
+        Y3 --> Y4["Spark · Validate"]
+    end
+    subgraph FHVHV["fhvhv_taxi_k8s_dag"]
+        F1["Check file"] --> F2["Ingest to data-lake"]
+        F2 --> F3["Spark · Preprocess"]
+        F3 --> F4["Spark · Validate"]
+    end
+    TLC --> G1
+    TLC --> Y1
+    TLC --> F1
 
-1. Minio: An object storage, that we would store data for our data lake, and data warehouse.
-2. Datamart: This is a PostgreSQL, that we would store both data transformed from warehouse, and online features.
-
-Compute Layer:
-
-1. Spark Cluster: We host a Spark cluster so the orchestrator can submit tasks.
-2. Trino, Hive Metastore, and its metadata database: a query service for the development team to fetch data from all stages (data lake, data warehouse, and data mart).
-
-Orchestrator:
-
-1. Airflow: We host Airflow as an orchestrator.
-
-### B. Setup
-
-Start source services first so the shared network exists. The development stack provides Hive Metastore, which Spark uses; then start the offline pipeline and Airflow together:
-
-```cpp
-docker compose -f docker-compose.development.yaml up -d
-docker compose -f docker-compose.offline.yaml up -d
+    subgraph Dashboard["team_a_dashboard_k8s_dag"]
+        WaitGreen["Wait for Green validation"] --> Aggregate["Spark · Read validated Parquet and aggregate"]
+        WaitYellow["Wait for Yellow validation"] --> Aggregate
+        WaitFHVHV["Wait for FHVHV validation"] --> Aggregate
+        Partition["Create monthly PostgreSQL partition"] --> Aggregate
+    end
+    G4 --> WaitGreen
+    Y4 --> WaitYellow
+    F4 --> WaitFHVHV
+    Aggregate -->|"Write monthly aggregates via JDBC"| Datamart["PostgreSQL · public.team_a_monitoring_dashboard"]
 ```
 
-### C. Components in details
+Airflow performs the file checks. Ingestion and partition creation run in Kubernetes task pods, while the preprocessing, validation, and aggregation pods submit work through Spark Connect. Once all three sensors and partition creation succeed, the aggregation task reads the validated files for that month, groups trips by taxi type and pickup zone, and replaces the month's dashboard rows. [Kubernetes DAGs](src/offline_pipeline/orchestrator/dags/kubernetes)
 
-#### 🌿 Minio
+Trino queries the lake and warehouse through Hive Metastore and exposes the datamart as a separate catalog.
 
-The way I setup Minio is in `docker-compose.offline.yaml` file, service name `minio` .
+### Spark cluster
 
-Recently, Minio has been from open to closed source. Therefore, I use image `minio/minio:RELEASE.2025-01-20T14-49-07Z-cpuv1` , which is an open-source version.
+The Compose stack runs a Spark Connect server, a standalone master, and one worker. Spark Connect hosts the driver. The master allocates executor resources on the worker, and the driver schedules tasks on the executors.
 
-I binds volume from a host path `./assets/volumes/minio/data`, so that data could persist during our development. Feel free to convert it into Docker volume.
-
-In the environment file (.env), I currently set the login account for minio as `minio_access_key` (account) and `minio_secret_key` (password).
-
-After that, please create two buckets named `data-lake` (data lake) and `data-warehouse` (data warehouse). Orchestration’s workflow would need these buckets to ingest data in.
-
-The whole process would result like in the figure below:
-
-![Figure: Minio object storage for data lake and data warehouse.](assets/section3/image1.png)
-
-Figure 5: Minio object storage for data lake and data warehouse.
-
-#### 🌿 Data Mart
-
-1. **Configuration**
-
-The way I setup datamart is in `docker-compose.offline.yaml` file, service name `datamart_db` where PostgreSQL is used as a database for datamart.
-
-Similar to Minio, I bind local host path to service `./assets/volumes/datamart_db` so that data could persist for development. Service is opened on port 5434, and other info you could see in environment file. You could connect to datamart via any database Connection Software (e.g DBeaver).
-
-After connecting to database, I create three tables for each data sources. Below code is the SQL Green Taxi tables. You could locate other Table’s SQL at `src/offline_pipeline/batch_engine/database/sql/datamart`.
-
-These trip-level tables are retained for existing Feast definitions. The current offline Airflow workflow writes dashboard aggregates to `team_a_monitoring_dashboard`; it does not write new rows to the trip-level tables.
-
-```sql
-CREATE TABLE green_taxi_mart (
-    pickup_datetime TIMESTAMP,
-    dropoff_datetime TIMESTAMP,
-    trip_miles NUMERIC(10, 2),
-    pulocationid INTEGER,
-    dolocationid INTEGER,
-    passenger_count INTEGER,
-    fare_amount NUMERIC(10, 2)
-) PARTITION BY RANGE (pickup_datetime);
-
-CREATE TABLE green_taxi_mart_default PARTITION OF green_taxi_mart
-    DEFAULT;
+```mermaid
+flowchart TD
+    Airflow["Kubernetes · Airflow task pod with PySpark client"]
+    subgraph Spark["Docker Compose · Spark standalone cluster"]
+        Connect["spark-connect · Spark Connect server and driver"]
+        Master["spark-master · Cluster manager"]
+        Worker["spark-worker · Runs executors"]
+        Connect -->|"Requests resources on port 7077"| Master
+        Master -->|"Allocates executors"| Worker
+        Connect -->|"Schedules tasks"| Worker
+    end
+    Airflow -->|"Spark Connect gRPC on host port 15002"| Connect
 ```
 
-b. Partitioning
+The [Spark Master UI](http://localhost:18081) lists workers and applications. The example below shows one registered worker.
 
-Since NYC taxi dataset is pretty large (several GB for each month), and update monthly (data organizes in month on website), I decide to partition the table for Green, Yellow, and Fore-hire-vehicle by month as well. To be more specific, I use `range partitioning` on `pickup_datetime` to forward record for their corresponding month’s partition.
+![Spark Master UI showing one active worker and the running and completed application tables](assets/section3/image3.png)
 
-```sql
-CREATE TABLE green_taxi_mart (
-    pickup_datetime TIMESTAMP,
-        ...
-) PARTITION BY RANGE (pickup_datetime);
+### Deploy the offline pipeline
 
-// Example only, you don't have to create this partition
-CREATE TABLE green_taxi_mart_2025_07 PARTITION OF green_taxi_mart
-    FOR VALUES FROM ('2025-07-01') TO ('2025-08-01');
-    
-CREATE TABLE green_taxi_mart_default PARTITION OF green_taxi_mart
-    DEFAULT;
+1. Populate the repository-root `.env` with the MinIO and datamart settings. Create the shared Docker network if needed. Start the Compose services that back the Kubernetes workloads.
+
+   ```bash
+   docker network inspect doan_nyc_network >/dev/null 2>&1 \
+     || docker network create doan_nyc_network
+   docker compose -f docker-compose.offline.yaml up -d minio
+   docker compose -f docker-compose.development.yaml up -d hive-metastore
+   docker compose -f docker-compose.spark.yaml up -d
+   ```
+
+   Create the `data-lake` and `data-warehouse` buckets in the MinIO console at [localhost:9001](http://localhost:9001). Set `SPARK_IMAGE` in `.env` if you use a different Harbor image tag from the Compose default.
+
+2. Prepare Airflow's local values and registry pull Secret using the [Airflow k3d guide](helm/airflow/README-k3d.md). Populate the DAG ConfigMap and install Airflow.
+
+   ```bash
+   kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
+   kubectl -n airflow create configmap airflow-kubernetes-dags \
+     --from-file=src/offline_pipeline/orchestrator/dags/kubernetes \
+     --dry-run=client -o yaml | kubectl apply -f -
+   helm upgrade --install airflow helm/airflow -n airflow \
+     -f helm/airflow/values-local.yaml --wait --timeout 15m
+   kubectl get pods,ingress -n airflow
+   ```
+
+3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://<docker-host>:15002`, and the MinIO and datamart settings. The dashboard write runs through Spark Connect, so the PostgreSQL endpoint passed to that job must also be reachable from Spark on the Docker network. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
+
+## Online pipeline
+
+### Data sources and CDC
+
+Three generators write simulated trips to databases running in Docker Compose. PostgreSQL and MongoDB use two source connectors in the same Kubernetes Debezium Connect worker. Cassandra uses a standalone Debezium process in Compose.
+
+```mermaid
+flowchart TD
+    subgraph Compose["Docker Compose · Source systems"]
+        GreenGen["Green Taxi generator"] --> Postgres["PostgreSQL"]
+        FhvhvGen["FHVHV generator"] --> Mongo["MongoDB · rs0 replica set"]
+        YellowGen["Yellow Taxi generator"] --> Cassandra["Cassandra · CDC-enabled table"]
+        Cassandra -.->|"CDC commit log files"| CassandraCDC["Standalone Cassandra CDC"]
+    end
+
+    subgraph K8s["Kubernetes"]
+        subgraph Connect["Debezium Connect worker · debezium-ns"]
+            PGConnector["PostgreSQL connector · pgoutput"]
+            MongoConnector["MongoDB connector"]
+        end
+        Nginx["NGINX · Kafka TCP proxy on port 30092"]
+        subgraph Kafka["Kafka · confluent namespace"]
+            GreenTopic["raw.public.green_taxi"]
+            MongoTopic["raw.datasource3.fhvhv_taxi"]
+            YellowTopic["raw.default.yellow_taxi"]
+        end
+        PGConnector --> GreenTopic
+        MongoConnector --> MongoTopic
+        Nginx --> YellowTopic
+    end
+
+    Postgres -->|"Logical WAL · host port 10001"| PGConnector
+    Mongo -->|"Replica-set change stream · host port 27017"| MongoConnector
+    CassandraCDC -->|"Kafka producer"| Nginx
 ```
 
-*(\*) Note: In the orchestration’s workflow, I have created a task that would check and create corresponding partition for the data.*
+- **PostgreSQL** enables `wal_level=logical`. Debezium uses `pgoutput`, the `debezium_green_taxi` replication slot, and a filtered publication for `public.green_taxi`.
+- **MongoDB** runs a single-member replica set named `rs0`. It advertises `K8S_SOURCE_DB_HOST` so the source connector can open a change stream for `datasource3.fhvhv_taxi` from Kubernetes. A one-shot Compose service registers both source connectors through the Connect REST API. [Debezium deployment guide](helm/debezium/README.md)
+- **Cassandra** enables `cdc_enabled: true` on the node and `cdc=true` on the Yellow Taxi table. The dashed arrow shows the file access the standalone connector needs for ongoing capture. The checked-in Compose file shares Cassandra's network namespace with the connector and mounts `cassandra_data` only on the database service, so the connector needs a shared mount to read the CDC files. [Source Compose configuration](docker-compose.source.yaml)
 
-c. Other
+### Flink jobs
 
-There would be a table for online feature. This table would be automatically created by Kafka connector. For illustration purpose, I add the table schemas for online feature table below:
+Three PyFlink applications parse, validate, and normalize CDC records. Each writes to its own clean Kafka topic. The fourth consumes all three clean topics and computes demand, counts by taxi type, inflow and outflow, and trip-speed statistics over 60-second event-time windows that advance every 50 seconds.
 
-<!-- TODO: Add table sql for online feature table. -->
+```mermaid
+flowchart TD
+    RawGreen["Kafka · raw.public.green_taxi"] --> Green["Flink · preprocess-green"]
+    RawYellow["Kafka · raw.default.yellow_taxi"] --> Yellow["Flink · preprocess-yellow"]
+    RawFhvhv["Kafka · raw.datasource3.fhvhv_taxi"] --> Fhvhv["Flink · preprocess-fhvhv"]
+    Green --> CleanGreen["clean.green_taxi"]
+    Yellow --> CleanYellow["clean.yellow_taxi"]
+    Fhvhv --> CleanFhvhv["clean.fhvhv_taxi"]
+    CleanGreen --> Features["Flink · online-taxi-features"]
+    CleanYellow --> Features
+    CleanFhvhv --> Features
+    Features --> Output["Kafka · online-feature"]
+    Output --> Sink["Kafka Connect · JDBC sink"]
+    Sink --> Datamart["PostgreSQL · public.online_feature"]
+```
 
-#### 🌿 Trino Query Engine
+### Flink clusters
 
-📔 **What is it used for?**
+The Flink Kubernetes Operator manages four application clusters in the `flink` namespace, one per `FlinkDeployment`. Each cluster has its own JobManager, TaskManager pods, and REST service. The diagram shows what the operator deploys for each application. [Flink Helm settings](helm/flink-operator/values.yaml)
 
-Trino is a distributed query engine that is widely used in the industry. In this system, besides scalability, Trino is mainly used to connect multiple data systems from one place, especially:
+```mermaid
+flowchart TD
+    Operator["Flink Kubernetes Operator"] -->|"Reconciles one resource per application"| Resource["FlinkDeployment"]
+    Resource --> Manager
+    subgraph Application["One Flink application cluster"]
+        Rest["REST service and Web UI"] --> Manager["JobManager · Coordinates the job"]
+        Manager -->|"Schedules subtasks"| Workers["TaskManager pods · Execute subtasks"]
+    end
+```
 
-- Parquet files on Minio
-- PostgreSQL (datamart)
+The [Flink Web UI](http://flink.localhost:8080) routes to the `online-taxi-features` application. This screenshot from an earlier run shows how the Flink UI displays a streaming job's operator graph.
 
-Because of that, the development team does not need to switch between multiple query clients (for example, Spark client for Minio parquet and PostgreSQL client for datamart). Trino provides a unified query layer and also helps DevOps/DBA teams monitor query activity.
+![Flink job overview showing a running streaming job and its operator graph](assets/section4/image6.png)
 
-🛠️ **Configuration**
+### Deploy the online pipeline
 
-The Trino platform in this project contains three components (configured in `docker-compose.development.yaml`):
+1. Install the CFK operator, then apply the Confluent resources and topics using the [Confluent deployment guide](helm/confluent/README.md). Prepare the custom Kafka Connect image with the JDBC plugin and its pull Secret before applying the Connect resource.
+2. Deploy the source Connect worker, ingress, and raw topics using the [Debezium deployment guide](helm/debezium/README.md). Fill in `.env` using [.env.example](.env.example), including `K8S_SOURCE_DB_HOST` so the Kubernetes worker can reach the host databases and the MongoDB replica-set address. Once both Connect workers are ready and the datamart table exists, start the generators and the connector registration services.
 
-1. Trino Query Engine
-2. Hive Metastore
-3. Metastore DB (PostgreSQL)
+   ```bash
+   docker compose -f docker-compose.source.yaml up -d --build
+   kubectl get pods -n debezium-ns
+   kubectl get kafkatopics -n confluent
+   curl -fsS http://debezium-connect.localhost:8080/connectors
+   curl -fsS http://kafka-connect.localhost:8080/connectors/online-feature-sink/status
+   ```
 
-Trino uses Hive Metastore to store metadata about connected sources (for example, S3/Minio and PostgreSQL connection information). Hive Metastore itself persists metadata in Metastore DB.
+3. Build and publish the Flink Kubernetes runtime image and configure the pull Secret as described in the [Flink Operator guide](helm/flink-operator/README.md). Install the chart and verify the four applications.
 
-Trino has three catalogs for offline data: `dwh` reads Delta tables that remain in the warehouse, `silver` reads validated Parquet from MinIO through Hive Metastore, and `datamart` reads PostgreSQL. New preprocessing output is Parquet. Catalog settings are in `src/development/trino/catalog/`. The Trino service receives MinIO and datamart connection values from the root `.env` through Compose; keep those credentials out of catalog files.
+   ```bash
+   helm upgrade --install taxi-streaming helm/flink-operator -n flink \
+     --create-namespace --wait --timeout 10m
+   kubectl get flinkdeployments,pods -n flink
+   ```
 
-Currently, Trino runs in standalone mode (single service acting as both coordinator/master and worker). In production, it is recommended to separate master/coordinator and worker nodes.
+Check the aggregate job in the Flink UI, verify topic activity in [Confluent Control Center](http://control-center.localhost:8080), and check that the datamart receives rows once the generators produce enough events to advance the windows.
 
-You can verify Trino connectivity using a database client such as DBeaver.
+## Analytics and feature serving
 
-Validated files are plain Parquet, so register their shared schemas through Hive Metastore. The Delta Lake `dwh` catalog continues to serve existing Delta tables. Start the stack with `docker compose -f docker-compose.development.yaml up -d`, then run the included registration script:
+### Superset dashboards and SQL Lab
+
+Product owners use the **NYC Taxi Monthly Operations** dashboard to track trips, revenue, fares, and pickup-zone activity by month and taxi type. Data analysts use **SQL Lab** to write queries against **NYC Taxi Datamart** or select **Trino Query Engine** to explore the `datamart`, `dwh`, `silver`, and `cassandra` catalogs.
+
+```mermaid
+flowchart TD
+    PO["Product owner"] --> Dashboard
+    Analyst["Data analyst"] --> SQLLab
+
+    subgraph Superset["Apache Superset"]
+        Dashboard["NYC Taxi Monthly Operations dashboard"]
+        SQLLab["SQL Lab"]
+    end
+
+    Dashboard -->|"Query public.team_a_monitoring_dashboard"| Datamart["Datamart PostgreSQL"]
+    SQLLab -->|"NYC Taxi Datamart connection"| Datamart
+    SQLLab -->|"Trino Query Engine connection"| Trino["Trino"]
+    Trino -->|"datamart catalog"| Datamart
+    Trino -->|"dwh and silver catalogs"| Lake["MinIO · data files<br/>Hive Metastore · table metadata"]
+    Trino -->|"cassandra catalog"| Cassandra["Cassandra · Yellow Taxi source"]
+```
+
+Airflow's monthly dashboard DAG writes the aggregates used by the dashboard. Superset connects directly to the datamart for those charts and keeps its own users, dashboards, and connection settings in a separate metadata PostgreSQL database.
+
+Prepare the Trino catalogs, Superset image, and required Secrets, then deploy in this order. [Trino k3d guide](helm/trino/README.md) · [Superset k3d guide](helm/superset/README.md)
 
 ```bash
-docker compose -f docker-compose.development.yaml exec trino trino --file /etc/trino/sql/register_validated_tables.sql
+helm upgrade --install trino helm/trino -n trino --create-namespace \
+  -f helm/trino/values-k3d.yaml --wait --timeout 15m
+helm upgrade --install superset helm/superset -n superset --create-namespace \
+  -f helm/superset/values-k3d.yaml --no-hooks --wait --timeout 15m
+kubectl exec -n trino deploy/trino-coordinator -- trino --execute 'SHOW CATALOGS'
+kubectl get pods,ingress -n superset
 ```
 
-The script creates `silver.nyc_taxi.validated_green_taxi`, `validated_yellow_taxi`, and `validated_fhvhv`, pointing at the corresponding `validated_*` prefixes in the `data-warehouse` bucket. For example:
+Open [Superset](http://superset.localhost:8080) for the dashboard and SQL Lab, or use the [Trino UI](http://trino.localhost:8080) to inspect queries.
 
-```sql
-SELECT * FROM silver.nyc_taxi.validated_green_taxi LIMIT 10;
-SELECT * FROM datamart.public.team_a_monitoring_dashboard LIMIT 10;
+### Feast feature store
+
+Feast serves the same feature definitions for training and inference. The PostgreSQL offline source is `public.online_feature`, which the Kafka Connect sink fills with Flink's windowed demand, fleet, flow, and trip-speed aggregates. Feast uses `window_end` as the feature event timestamp and keys features by pickup zone (`pulocationid`) and `taxi_type`.
+
+```mermaid
+flowchart TD
+    Flink["Flink windowed features"] -->|"Kafka online-feature topic and JDBC sink"| History["PostgreSQL offline store · public.online_feature"]
+    Scheduler["Airflow · feast_materialization_dag"] -->|"Every minute in the Compose setup"| Materialize["Feast · materialize-incremental"]
+    History -->|"Read new feature rows"| Materialize
+    Materialize -->|"Update latest features by zone and taxi type"| Redis["Redis online store"]
+
+    Scientist["Data scientist · training notebook"] -->|"Entities and observation timestamps"| Offline["Feast Offline API · Arrow Flight"]
+    Offline -->|"Point-in-time query"| History
+    Offline -->|"Historical feature dataset"| Scientist
+
+    Serving["Ride forecast API · model inference"] -->|"Pickup zone and taxi type"| Online["Feast Online API · HTTP"]
+    Online -->|"Look up latest materialized features"| Redis
+    Online -->|"Feature values for inference"| Serving
 ```
 
-The `silver` catalog scans monthly Parquet directories recursively. These tables expose the common dashboard columns; use Spark or the existing Delta catalog when you need additional source-specific fields. The PostgreSQL catalog can also list other datamart tables under `datamart.public`.
-![run-command-create-schemas-and-table](assets/section3/image8.png)
+- **Training** uses `get_historical_features` via the Offline API on port `8815`. Feast retrieves features available at each observation timestamp so the training notebook can build a point-in-time dataset. [Taxi demand training notebook](src/development/notebooks/taxi_demand_training.ipynb)
+- **Inference** uses `get_online_features` via the Online API on port `6566`. The forecast service retrieves the latest materialized features for a pickup zone and taxi type from Redis. [Ride forecast API](src/development/ride_forcaster_app/README.md)
+- **Materialization** copies new feature rows from PostgreSQL to Redis. The Compose Airflow DAG runs `feast materialize-incremental` every minute through `DockerOperator`, using each run's data interval end as the cutoff. The first run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Feature store setup](src/development/feature_store/README.md)
 
+Run `feast apply` to register the feature definitions in PostgreSQL before training, serving, or materializing. The optional Kubernetes chart deploys the two API services and expects the registry, offline PostgreSQL source, and Redis to be reachable. The scheduled materialization job is defined in the Compose Airflow DAG. [Feast API Helm chart](helm/feast-api/README.md)
 
-(\*) Note: You can do the same steps through DBeaver, then visualize the data directly in DBeaver as well:
-![trino-through-debeaver](assets/section3/image9.png)
+## Jenkins CI
 
+The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder contains a Pipeline job per configured module. Jobs load their module's `Jenkinsfile` from GitHub, run the checks defined there, and publish images to Harbor with per-job tags such as `1.42`.
 
-### 🌿 Spark Cluster
+1. Build the agent image using `src/jenkins/k8s-agent/Dockerfile` with `src/jenkins/k8s-agent` as its build context, and publish it to Harbor. Create the `jenkins` namespace and pull Secret, then create the application namespaces listed in `helm/jenkins/deployer-rbac.yaml` before applying that manifest. [Jenkins k3d guide](helm/jenkins/K3D.md)
+2. Install the controller with its metrics overlay after the Prometheus Operator CRDs are available.
 
-📔 **Overview**
+   ```bash
+   helm upgrade --install jenkins helm/jenkins -n jenkins --create-namespace \
+     -f helm/jenkins/values-k3d.yaml \
+     -f src/observability/jenkins/values-prometheus.yaml \
+     --wait --timeout 10m
+   kubectl get pods,ingress,servicemonitors -n jenkins
+   ```
 
-![Figure: Spark cluster component.](assets/section3/image2.png)
+3. Store the GitHub and Harbor credentials in Jenkins. For a fresh controller, set the Jenkins API variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials) and run the job creation script with the Harbor address reachable from the build pods.
 
-Figure 6: Spark cluster component.
+   ```bash
+   export JENKINS_URL=http://jenkins.localhost:8080
+   export HARBOR_REGISTRY_URL=http://192.168.2.21:5000
+   export HARBOR_IMAGE=192.168.2.21:5000/nyc-data-platform
+   bash src/jenkins/create-pipelines.sh
+   ```
 
-Spark is a distributed compute engine maintained by Apache. In our system, I host a spark cluster handle computation from tasks that are submitted by Airflow.
+For webhook-triggered builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. Apply application releases separately with the pinned image tags using Helm or `kubectl`. The streaming Jenkins job publishes the Compose job-init image. Build the operator-managed Flink runtime image with the [Kubernetes Dockerfile](src/online_pipeline/stream_engine/Dockerfile.kubernetes).
 
-The cluster has a standalone master and worker, plus a Spark Connect server. The master allocates work to workers, while the Connect server accepts remote PySpark clients and runs their Spark driver.
+## Jenkins CD
 
-🛠️ **Configuration**
+The current pipelines publish images to Harbor. The planned CD workflow will roll out selected images to Kubernetes after a successful push.
 
-The setup is in `docker-compose.offline.yaml` under `spark-master`, `spark-worker`, and `spark-connect`. The cluster services use the shared `apache/spark:4.0.2-java21` image. The batch-engine client uses a Python image with `pyspark-client`, so it does not need a local Spark runtime or Java.
+1. **Connect Jenkins to Kubernetes.** Run the deployment stage in a Kubernetes agent pod with Helm and `kubectl`. Use the `jenkins-deployer` service account with permissions in the target namespace.
+2. **Set the release's image version.** Pass the exact Harbor repository and tag from the build that published the image. Set the chart's image values for that release. For example, Feast API uses `image.repository` and `image.tag`.
+3. **Upgrade and verify the release.** Run `helm upgrade --install` with the target environment's values and the new image version. Wait for the rollout and confirm the workload is running the expected tag.
 
-If it starts successfully, you could visualize spark monitoring dashboard at `localhost:8080`
+Use CD for selected long-running Kubernetes workloads. Airflow batch tasks launch fresh pods and read their image from `BATCH_PROCESSOR_IMAGE`, so a new task image can take effect without upgrading the Airflow release. With the current `IfNotPresent` policy, set the variable to the new versioned tag. For a moving `:latest` tag, Jenkins must publish it and task pods must use `image_pull_policy="Always"`. [Jenkins CD setup and Feast API example](helm/jenkins/K3D.md#planned-jenkins-cd-workflow)
 
-![Figure: Spark monitoring dashboard.](assets/section3/image3.png)
+## Monitoring with Prometheus and Grafana
 
-Figure 7: Spark monitoring dashboard.
+The `prometheus-stack` release runs Prometheus and Grafana in `monitoring`. Prometheus discovers application metrics through `ServiceMonitor` objects labeled `release: prometheus-stack`. The deployment includes monitors for NGINX Ingress, Trino's JMX exporter, and Superset's StatsD exporter. The Jenkins overlay enables its Prometheus plugin and scrapes `/prometheus/`. When deploying Feast, enable its optional ServiceMonitor and set the same release label to scrape the online API.
 
-*(\*) Note: For the development purpose, I only use a single worker. Feel free to add more workers if you need.*
-
-🚃 **Implementation details**
-
-At the preprocessing stage, I do several tasks:
-
-- Filling default value for missing fields.
-- Categorize/Format values to our values for clarity. E.g for green data’s trip type, I transform index (1, 2) into meaningful string (STREET_HAIL, DISPATCH).
-- Create new features: e.g trip_duration_seconds is computed from pickup_datetime and dropoff_datetime.
-- Drop unused columns: e.g ehail_fee in Green Taxi.
-
-For more information, you could see at (`src/offline_pipeline/batch_engine/preprocess`). The validation stage then does:
-
-- Filtering out only valid records: 1) records with trip durations > 100s or 2) trip_miles > 0, and 3) client has paid for the trip (fare_amount), 4) pickup_datetime is not null.
-- Drop duplicate records.
-- Select only informative features.
-
-For more information, you could see at (`src/offline_pipeline/batch_engine/validate`). It writes Parquet files to MinIO under `nyc_taxi_dataset/validated_<taxi_dataset>/<MM>_<YYYY>.parquet`. The dashboard job reads those validated files, computes zone/month features, and writes the aggregate rows to PostgreSQL.
-
-🔥 **Utilizing built-in function**
-
-Preprocessing, validation, and dashboard aggregation use built-in PySpark expressions rather than custom UDFs. Spark can optimize these lazy transformations before execution.
-
-🚕 **Connecting to data storage**
-
-Spark Connect runs the Spark driver and storage configuration on the server side. The Python client connects to `sc://spark-connect:15002`; MinIO and JDBC connector JARs are loaded on the server/cluster.
-
-```python
-def create_spark_session() -> SparkSession:
-    return (
-        SparkSession.builder.remote("sc://spark-connect:15002")
-        .appName("BatchProcessingApp")
-        .getOrCreate()
-    )
-```
-
-#### 🌿 Airflow
-
-📔 **Overview**: 
-
-Airflow is an orchestration platform that is widely used in the industry. In our system, I use it as an orchestration platform to run offline data pipeline. 
-
-🛠️ **Configuration**
-
-I currently use Airflow version 3.1.7, the recently up-to-date version of Airflow. By default, Airflow binds three volumes to local host. We only need to care about volume dag binding at `src/offline_pipeline/orchestrator/dags` folder. This is the place where I put all dags code.
-
-If you run Airflow successfully, you could access Airflow at [`localhost:8085`](http://localhost:8085) . The login information is `airflow` for both username and password.
-
-![Figure: Airflow’s DAG Dashboard](assets/section3/image4.png)
-
-Figure 8: Airflow’s DAG Dashboard
-
-Since task within pipeline bases on 🐋 **DockerOperator**, please build the docker image so that it can use by run the command:
+Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `admin-user` and `admin-password` before installation.
 
 ```bash
-cd src/offline_pipeline/batch_engine
-docker build -t doan-batch_processor:latest .
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm upgrade --install prometheus-stack prometheus-community/kube-prometheus-stack \
+  --version 93.9.0 -n monitoring \
+  -f helm/kube-prometheus-stack/values.yaml --wait --timeout 15m
+kubectl apply -k src/observability/grafana
+kubectl apply -k src/observability/grafana/jenkins
+kubectl get pods,ingress -n monitoring
+kubectl get servicemonitors -A -l release=prometheus-stack
 ```
 
-To run pipeline for a source for a whole 2025, click a dag (e.g green_taxi_dag), click Trigger (top right), select options in the figure below:
+Open [Grafana](http://grafana.localhost:8080) and look for the NGINX Ingress and Jenkins dashboards. To verify scraping, run the Prometheus query `up` in Grafana Explore and check for a value of `1` for each expected target. If a target is missing, check the ServiceMonitor label, selected Service, and named metrics port.
 
-![Figure: Airflow backfilling for Green Taxi DAG in 2025.](assets/section3/image5.png)
+## Centralized logging
 
-Figure 9: Airflow backfilling for Green Taxi DAG in 2025.
-
-After that, Airflow would schedule and run backfill for every month in 2025 for Green Source.
-
-❓ **Single or multiple pipelines**: 
-
-First of all, I create a pipeline for each data source for several reasons. Compared to merging a tasks of all source within a pipeline, I found that this bring several benefits:
-
-1. **clarity**: We could design task for each source in details without overwhelming a whole big pipeline.
-2. Re-run facilitation: We could trigger pipeline for each source independently.
-3. Easing for scheduling: If website uploads data for each source at different time of month, splitting them allow us to schedule each pipeline independently.
-4. Monitoring: We could view which source’s pipeline has problems, instead of looking into a single big pipeline.
-5. Space for development: Airflow allows us to merge result from multiple pipeline it we require.
-
-**❓ Single or multiple tasks**
-
-![Figure: Splitting pipeline into multiple steps helps us design a complex pipeline.](assets/section3/image6.png)
-
-Figure 10: Splitting pipeline into multiple steps helps us design a complex pipeline.
-
-Second, I consider whether I should merge tasks to single unified one, or split them for clarity. Compared to merging, I found that splitting them by its responsibility bringing us several benefits:
-
-1. Facilitating for retrying task: If a task within a pipeline fail (e.g intermediate task), instead of running a whole pipeline (e.g ingestion, then computation), we only need to retry that task and continue.
-2. Facilitating for monitoring: Airflow internally monitors task’s status (number of success, fail, or running). Splitting task helps us analyze tasks’s statistics, predict errors, and give probable solution on time.
-3. Adding additional steps: What if we should extend pipeline features (e.g adding data validating, security check)? Merging task requires us to update the code (what if we don’t maintain the code) while adding a single task, update dependencies between tasks is more preferable.
-
-**❓ Scheduling**
-
-Finally, which date time should I run the pipeline? I decide to **schedule pipeline monthly** for several reason:
-
-1. Data of each source is updated by month [Figure](assets/section3/image7.png).
-2. Development team could run a single month for testing purposes.
-3. Airflow allows us to run backfilling if we need (e.g Development team updates new transformation code). 
-
-To do this, I setup schedule parameter in DAG:
-
-```python
-with DAG(
-    dag_id="green_taxi_dag",
-    default_args=default_args,
-    description="Run green taxi batch job via Docker",
-    start_date=datetime(2025, 1, 1),
-    schedule="@monthly",
-    catchup=True,
-    tags=["batch", "docker"],
-) as dag:
-```
-
-Figure: NYC taxi dataset for each taxi types in 2025
-
-*(\*) If we know, the date the source is uploaded, we could further specify the date to run DAG.*
-
-🚞 **Pipeline’s tasks**
-
-Each source DAG writes one taxi type to silver. A separate dashboard DAG waits for the matching monthly validation task from all three source DAGs, then reads all three silver datasets and writes one set of business metrics to the dashboard table.
-
-Each taxi source DAG has these tasks:
-
-| **Task name** | **Description** | **Operator** |
-| --- | --- | --- |
-| Check X url | Check whether the data of that day have been uploaded. | PythonOperator |
-| run_ingestion_X | Check parquet have already exist in data lake. If not, download data from website, and upload it to data lake. | DockerOperator |
-| run_preprocess_X | Normalize source fields and write a monthly Parquet dataset to MinIO. | DockerOperator |
-| run_validate_X | Filter invalid trips, remove duplicates, and write validated Parquet to MinIO. | DockerOperator |
-
-The dashboard DAG has one cross-DAG sensor per taxi source, a task to create the PostgreSQL reporting-month partition, and one Spark aggregation task. The source DAGs remain monthly; each sensor waits for the corresponding source DAG run with the same monthly data interval. Airflow's **Dag Dependencies** view shows these sensor links between the source DAGs and `team_a_dashboard_dag`.
-
-Preprocessed Parquet datasets are stored under
-`nyc_taxi_dataset/preprocessed_parquet_<taxi_dataset>/<MM>_<YYYY>`. Validation writes
-Parquet under `nyc_taxi_dataset/validated_<taxi_dataset>/<MM>_<YYYY>.parquet`.
-Only the dashboard job writes feature rows to PostgreSQL. The
-`team_a_monitoring_dashboard` table has one row per report month, taxi type, and
-pickup zone, with six metrics: total trips, total base fare revenue, average
-base fare per trip, average trip miles, average trip duration in minutes, and
-total tip revenue. For FHVHV, base fare revenue uses `base_passenger_fare` and
-tip revenue uses `tips`; for Green and Yellow, the equivalent fields are
-`fare_amount` and `tip_amount`.
-
-#### Superset Dashboard
-
-The development Compose stack includes Apache Superset at
-`http://localhost:8089`. It connects to `datamart_db` and Trino over the shared
-Compose network. The `Trino Query Engine` connection is available in SQL Lab;
-select a catalog and schema to query Trino-backed data. Superset reads
-`public.team_a_monitoring_dashboard`. Superset's own metadata is stored in a
-separate PostgreSQL service and volume.
-
-The provisioned **NYC Taxi Monthly Operations** dashboard includes trip,
-revenue, weighted average fare, weighted average miles, weighted average
-duration, and tip revenue KPI cards; monthly and taxi-type summaries; and top
-pickup-zone charts. Use the dashboard's report-month and taxi-type filters.
-Pickup zones are shown by location ID because the aggregate table does not
-include zone names.
-
-To start Superset, copy
-`src/development/dashboard/.env.runtime.example` to
-`src/development/dashboard/.env.runtime`, set strong values for the Superset
-secret, admin password, and metadata database password, and use the same value
-for `SUPERSET_METADATA_DB_PASSWORD` and `POSTGRES_PASSWORD`. Then run:
+Elastic Cloud on Kubernetes (ECK) manages Filebeat, Logstash, Elasticsearch, and Kibana. Filebeat runs on every node as a DaemonSet, reads Kubernetes container stdout and stderr across namespaces, and enriches events with pod and namespace metadata. Logstash writes the events to daily `kubernetes-logs-YYYY.MM.dd` indices in Elasticsearch.
 
 ```bash
-docker compose -f docker-compose.development.yaml up -d --build trino superset
+bash helm/eck-stack/install.sh
+kubectl get elasticsearch,kibana,beats,logstash -n logging
+kubectl get pods,ingress -n logging
 ```
 
-To install Superset and its PostgreSQL and Trino connectors in a local Python
-3.10+ environment instead, use the optional dependency group:
-
-```bash
-uv sync --extra dashboard
-```
-
-The local runtime environment file is ignored by Git. On this development
-checkout it has already been generated. The dashboard, dataset, database
-connection, and charts are provisioned idempotently when the Superset service
-starts.
-
-
-#### 🌿 Feature Store
-
-📔 **Overview**
-
-Feast (Feature Store) is an open-source feature store that serves as a centralized system for managing, storing, and serving machine learning features. In our platform, Feast acts as an abstraction layer between the ML engineering team and the underlying data infrastructure, providing:
-
-- **Feature Discovery**: Browse and discover available features across all taxi data sources
-- **Historical Features**: Retrieve point-in-time correct features for model training
-- **Online Features**: Serve low-latency features for real-time model inference
-- **Consistency**: Ensure training-serving consistency with unified feature definitions
-- **Versioning**: Track and version feature definitions over time
-
-In our architecture, Feast sits on top of the Gold Data Mart (PostgreSQL), abstracting away the complexity of SQL queries, table schemas, and data locations from ML engineers.
-
-🛠️ **Configuration**
-
-The Feast setup consists of the following components:
-
-**Storage Infrastructure:**
-- **Offline Store**: PostgreSQL (datamart) - Stores historical features for training datasets
-- **Online Store**: Redis - Provides low-latency feature serving for real-time predictions
-- **Registry**: SQL-based registry stored in PostgreSQL - Tracks feature definitions and metadata
-
-**Feature Repository Structure** (`src/development/feature_store/feature_repo/`):
-
-1. **`feature_store.yaml`**: Central configuration file defining:
-     - Project name and provider settings
-     - Offline store connection (PostgreSQL datamart)
-     - Online store connection (Redis)
-     - Registry configuration
-
-2. **`entities.py`**: Defines entity keys for joining features:
-     - `pickup_zone`: Primary entity using `pulocationid` as join key
-
-3. **`data_sources.py`**: Defines data sources from PostgreSQL datamart:
-     - `green_taxi_source`: Queries `green_taxi_mart` table
-     - `yellow_taxi_source`: Queries `yellow_taxi_mart` table
-     - `fhvhv_source`: Queries FHVHV mart table
-     - Each source specifies timestamp field (`pickup_datetime`) for point-in-time joins
-
-4. **`feature_views.py`**: Defines feature views and their schemas:
-     - `green_taxi_features`: trip_miles, passenger_count, fare_amount
-     - `yellow_taxi_features`: trip_miles, passenger_count, fare_amount
-     - `fhvhv_features`: trip_miles, passenger_count, fare_amount
-     - Each feature view has 365-day TTL (time-to-live)
-
-
-🚀 **Setup and Deployment**
-
-**1. Initialize Feast Repository:**
-```bash
-cd src/development/feature_store
-feast apply
-```
-This command registers all feature definitions (entities, sources, and views) to the registry.
-
-**2. Materialize Features to Online Store:**
-```bash
-# Materialize features for a specific time range
-feast materialize-incremental $(date +%Y-%m-%d)
-```
-This copies features from the offline store (PostgreSQL) to the online store (Redis) for low-latency serving.
-
-The taxi demand inference API is maintained separately in `src/development/ride_forcaster_app/`. It calls the Feast online feature server using the SDK and is deployed with `docker-compose.serving.yaml`.
-
-## Section 4: Online Pipeline
-
-### Data Sources
-
-#### 📔 **Overview**
-
-To enable real-time online feature computation, a data engineer must first ensure the source system also update data in real-time, e.g inserting records constantly into a database. Therefore, we host common databases widely used in industry to simulate this scenarios.
-
-Moreover, the providers may already have their owned database, for example:
-
-- PostgreSQL: Most common relational database, handle for different use cases.
-- MongoDB: Common high-performance Document database.
-- Cassandra: Write-heavy database.
-
-In our system, I also use these databases for different data sources, specifically:
-
-- PostgreSQL (`green_taxi_datasource`) for Green Taxi Source.
-- Cassandra (`yellow_taxi_datasource`) for Yellow Taxi Source.
-- MongoDB (`fhvhv_taxi_datasource`) for For-Hire-Vehicle (FHVHV) Source.
-
-#### 🛠️ **Configuration**
-
-The way I setup these database is listed in `docker-compose.source.yaml` . Specifically:
-
-🐘 **PostgreSQL**
-
-I use image `postgres:15` .
-
-I also turn on Write Ahead Log (WAL) by setting `wal_level=logical` when starting PostgreSQL to enable capture data change (CDC) latter.
-
-🌿 **MongoDB**: 
-
-I use image `mongodb-community-server:7.0.30-ubi9` .
-
-MongoDB change streams (used for CDC) require a replica set or sharded cluster. For local development, I run a single-node replica set.
-
-The Compose service `fhvhv_taxi_datasource` starts MongoDB with replica set `rs0` and automatically initiates the single member `fhvhv_taxi_datasource:27017`. The settings live in `src/data_source/mongodb/mongod.conf`; no manual `mongosh` setup is needed. The named `mongodb_data` volume preserves the replica set configuration across container restarts. A compatibility network alias keeps existing replica set configurations that advertise `datasource3:27017` reachable.
-
-This single-node replica set is intended for local CDC development. It provides a primary node for writes and reads, but does not provide the availability of a multi-node production replica set.
-
-[Optional] Visualize Mongo database: To visualize Mongo database, please install MongoDB UI application such as MongoDB Compass. Since the replica set advertises the `fhvhv_taxi_datasource` hostname, map `127.0.0.1` to that name in `/etc/hosts` to connect from the host:
-
-```jsx
-127.0.0.1       fhvhv_taxi_datasource
-```
-
-After that, you can connect to MongoDB database:
-
-![Figure: Visualization of MongoDB.](assets/section4/image2.png)
-
-Figure 12: Visualization of MongoDB.
-
-👁️ **Cassandra**:
-
-Cassandra is a **write-heavy** database - thanks to its Log-structured merge-tree as its core data structure -  and also supports to distributed transaction pretty well. Therefore, Cassandra always in the top list of database when it comes to write-intensive app such as Log (traces), or in our cases. 
-
-The source stack builds a custom image from `cassandra:4.0` with the Cassandra Debezium connector. Cassandra and the connector run as separate Compose services so their memory can be bounded independently.
-
-To visualize Cassandra, one option is to use Trino. Start Trino with `docker-compose.development.yaml`, then access it through DBeaver to visualize Cassandra:
-
-![Figure: Cassandra visualization through Trino.](assets/section4/image3.png)
-
-Figure 13: Cassandra visualization through Trino.
-
-*(\*) Note: To make Trino know the connection information to Cassandra, I create a config file at `src/development/trino/catalog/cassandra.properties` and mount it into `/etc/trino/catalog`.*
-
-#### 🏭 Data Generator
-
-In `docker-compose.source.yaml` , there are three additional services named `x_generator`  which is a service that constantly insert record into these database. You may find more information about these services at `./src/data_source/generator`.
-
-### Debezium Connectors
-
-#### 📔 Overview
-
-Given that records have been updated constantly into some databases, we then capture these records using any platform that supports feature: Capture Data Change (CDC). One popular platform is Debezium, which I also use in our system.
-
-During development, we found several challenges when enabling these features:
-
-1. **Data content captured by Debezium is different between database**: Currently, Debezium provides CDC feature by reading the logs of a database. Since the info writes to the log in different database is different. For example, while Debezium can infer and parse captured data in PostgreSQL into write format, those for MongoDB is only a json string.
-2. **The Debezium’s package supports for different database is mature in different levels**: I found that PostgreSQL is the most mature, where efficient compression technique like Arvo is support, it is not for MongoDB and Cassandra.
-3. **The way to host Debezium’s engine to enable CDC is also different in databases**: While PostgreSQL and MongoDB run Debezium CDC plugins within Debezium engine service, Cassandra requires Debezium CDC engine to run as an independent java application.
-
-In the section below, we would discuss how to setup Debezium CDC in details:
-
-#### Configuration
-
-🐘 **PostgreSQL &** 🌿 **MongoDB CDC**
-
-Before running CDC for these two database, I host a Debezium service within in `docker-compose.stream.yaml` , service `debezium`. Basically, Debezium needs to connect to Kafka Message queue, so that it can insert message captured to a Kafka topic. This is set through an environment variable: `BOOTSTRAP_SERVERS`.
-
-Moreover, I also configure Debezium to allow AvroConverter by:
-
-1. Set `KEY_CONVERTER` and `VALUE_CONVERTER` to `io.confluent.connect.avro.AvroConverter`
-2. Set Env variables to connect Debezium to Schema Registry.
-3. Provide Debezium with required java packages at `./assets/jars/debezium_plugins`.
-
-Since Debezium has already had built-in CDC packages for PostgreSQL and MongoDB, there is not need to install.
-
- After that, I submit PostgreSQL and MongoDB CDC configuration files through service `debezium-init` . You may find more information about these files at `src/online_pipeline/debezium`.
-
-👁️ **Cassandra**:
-
-Compared to PostgreSQL and MongoDB, CDC package for Cassandra needs to additionally install and run independently. For Cassandra 4.0, I found CDC package version `2.7.4.Final` is compatible with it. 
-
-All configuration file is located at `src/data_source/cassandra` . Specially, several steps need to be done include:
-
-1. Update Cassandra configuration file `cassandra.yaml` to enable cdc capture: `cdc_enabled: true`.
-2. Configure Cassandra CDC app (e.g Kafka broker, Cassandra connection info, etc) with `config.properties` 
-
-The `yellow_taxi_datasource` service runs Cassandra with a 512 MiB JVM heap and a 1 GiB container memory limit. The `cassandra_cdc` service runs the standalone CDC JVM with a 512 MiB heap and its own 1 GiB container limit. It shares Cassandra's network namespace to preserve the connector's loopback configuration. These are constrained development settings; increase them if the workload shows memory pressure or poor throughput.
-
-#### 💻 Compression Method
-
-In production, compression method such as Avro enable lower storage cost as well as leverage encoding/decoding speed compared to JSON. 
-
-During development, I found that PostgreSQL can effortlessly enable these features. In PostgreSQL CDC config, I setup Avro Converter for captured data.
-
-However, when it comes to MongoDB and Cassandra, it’s another story. I could summarize like this:
-
-- Avro Formatter is supported, but outdated, and it hasn’t updated into new CDC package.
-- CDC package has successfully encode data with Arvo, but does it encode correctly? And can consumer (in my case, Flink) able to parse the encoded data from the given schemas.
-
-After several experiments, I decide not to use Avro for MongoDB and Cassandra, but JSON format for simplicity.
-
-### Stream Computation
-
-#### 📔 **Overview**
-
-For stream computation, we use Flink - A distributed platform dedicated for stream computation. Compared to python service, Flink brings several advantages:
-
-1. **Parallel computation**: Given a single complex task, Flink can plan (like Spark) and distribute tasks to multiple nodes to handle computation. In contrast, it is up to Python service to do all these work.
-2. **Robust checkpointing mechanism**: Python service may relies Kafka Offsets mechanism to remember which messages have been read, which limited its computation capabilities (e.g aggregating multiple messages in Window). With its owned checkpoint mechanism, it is not the case for Flink.
-3. **Support Window Aggregation**: Window Aggregation is a complex operation in event streaming platform. It should consider cases such as the delay of event, discriminate suitable events for this window, managing window state, etc.  
-
-In our system, we implement the computation workflow for each data source illustrated in the figure below:
-
-![Figure: Computation workflow of Flink.](assets/section4/image4.png)
-
-Figure 14: Computation workflow of Flink.
-
-1. **Parser**: For each data source within raw-x-topic, a parser that parse raw data extract from CDC into our desired format. For example, Avro parser for Green Taxi (PostgreSQL), String parser for Yellow Taxi (MongoDB), and Json parser for For-hire-vehicle (Cassandra). We also setup Watermark for data source to enable Window Aggregation operation.
-2. Preprocessor: After parsing data into write format, we then preprocess each data source such as 1) Fill in missing values, 2) format data value (e.g index 1, 2 to meaningful string value), 2) Drop unused columns.
-3. Join Source: Given each source, we join them together, construct a single unified table for all sources, prepare for online feature computation.
-4. Online-feature processor: We compute online features that we have discussed in the DataSource section.
-5. Finally, we insert online feature back into Kafka topic `online-feature-topic`.
-
-The implementation details is listed at `src/online_pipeline/stream_engine` .
-
-![Figure: Flink monitoring dashboard.](assets/section4/image6.png)
-
-Figure 15: Flink Monitoring Dashboard.
-
-#### 🏠 Flink cluster
-
-![image.png](assets/section4/image5.png)
-Figure 16: Flink cluster architecture.
-
-I host a Flink cluster, specified at `docker-compose.stream.yaml` , service `flink-jobmanager` and `flink-taskmanager`  both shared image `flink:2.2.0-java21`. 
-
-- Job Manager: Receive submitted Flink Job, manage state, checkpoint, planning, distributed tasks to Task Manager.
-- Task Manager: Do the Flink’s task.
-
-  
-
-#### 🛠️ Built-in Flink Operation
-
-In our Flink code, I use all built-in Flink function, from if-else condition, joining, data parsing, etc without any custom function to enable high-performance Flink computation. I believe these code’s files are a good reference for those who one to build Flink with Python since during our development, the reference code is somehow limited.
-
-### Sink Connectors
-Finally, given a online-feature computed by Flink, I configure Kafka Sink Connectors to insert records into online-feature table in PostgreSQL datamart. Kafka Sink Connectors would automatically create a table if it doesn’t exist. The configuration file is located at `src/online_pipeline/debezium/postgresql_sink.json`
-
-```json
-{
-  "name": "online-feature-sink",
-  "config": {
-      "name": "online-feature-sink",
-      "connector.class": "io.confluent.connect.jdbc.JdbcSinkConnector",
-      "connection.url": "jdbc:postgresql://datamart_db:5432/datamart",
-      "connection.user": "datamart_user",
-      "connection.password": "datamart_password",
-      "topics": "online-feature"
-  }
-}
-```
-
-## Section 5: Conclusion
-In this project, we have designed and implemented a data pipeline that can handle both offline and online data processing for the NYC Taxi dataset. The system is designed to be scalable, maintainable, and efficient, leveraging modern technologies such as Apache Spark for batch processing and Apache Flink for stream processing.
-
-## Reference
-1. [NYC Taxi Dataset](https://www1.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
-2. [Debezium](https://debezium.io/)
-3. [Apache Flink](https://flink.apache.org/)
-4. [Apache Spark](https://spark.apache.org/)
-5. [Apache Airflow](https://airflow.apache.org/)
-6. [Trino](https://trino.io/)
-7. [Minio](https://min.io/)
-8. [PostgreSQL](https://www.postgresql.org/)
+Open [Kibana](http://kibana.localhost:8080) and use the `elastic` account from the [logging stack guide](helm/eck-stack/README.md#kibana-login-credentials). In Discover, select or create a `kubernetes-logs-*` data view with `@timestamp` as the time field. Filter by `kubernetes.namespace: "flink"` or `kubernetes.namespace: "airflow"` to check application logs. For a live pod, use `kubectl logs -n <namespace> <pod> -c <container>`. Use Airflow task logs or Kibana after a task pod is removed, and `docker compose logs` with the matching Compose file for host services.
