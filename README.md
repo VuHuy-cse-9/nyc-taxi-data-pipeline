@@ -17,9 +17,10 @@ This platform processes New York City taxi trip records for analytics and machin
 - [Analytics and feature serving](#analytics-and-feature-serving)
   - [Superset dashboards and SQL Lab](#superset-dashboards-and-sql-lab)
   - [Feast feature store](#feast-feature-store)
+  - [Deploy Feast on k3d](#deploy-feast-on-k3d)
 - [Jenkins - CI/CD pipeline](#jenkins---cicd-pipeline)
   - [Build, test, and publish images](#build-test-and-publish-images)
-  - [Planned Kubernetes deployments](#planned-kubernetes-deployments)
+  - [Kubernetes deployments](#kubernetes-deployments)
 - [Monitoring and logging](#monitoring-and-logging)
   - [Metrics with Prometheus and Grafana](#metrics-with-prometheus-and-grafana)
   - [Centralized logging with the Elastic Stack](#centralized-logging-with-the-elastic-stack)
@@ -30,11 +31,13 @@ This platform processes New York City taxi trip records for analytics and machin
 
 [Editable draw.io diagram](assets/architecture.drawio) · [C4 context, container, and component views](assets/architecture/README.md)
 
+The overview predates the k3d Feast deployment. See the runtime table below for where Feast and Redis run today.
+
 | Runtime | Services |
 | --- | --- |
-| Kubernetes (k3d) | NGINX Ingress, Airflow, Confluent Platform, Debezium Connect, Flink, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack |
+| Kubernetes (k3d) | NGINX Ingress, Airflow, Confluent Platform, Debezium Connect, Flink, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack. Feast Online and Offline APIs and persistent Redis run in the optional `feature-store` deployment. |
 | Docker Compose | MinIO, Hive Metastore, Spark and Spark Connect, Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
-| Optional serving | The Feast online and offline APIs have a Helm chart. The repository also provides a Compose setup for Feast backing services and the ride forecast API. |
+| Docker Compose serving | Optional Feast services and the ride forecast API |
 
 The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB.
 
@@ -69,7 +72,8 @@ kubectl get storageclass local-path
    ```
 
 4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Trino after MinIO, Hive Metastore, Cassandra, and the datamart are reachable, then deploy Superset.
-5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) for CI and the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
+5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) to build, publish, and deploy images. Install the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
+6. **Enable feature serving.** Follow the optional [Feast k3d setup](#deploy-feast-on-k3d) once the datamart and Airflow are ready.
 
 ```bash
 helm list -A
@@ -138,6 +142,8 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
 
 2. Prepare Airflow's local values and registry pull Secret using the [Airflow k3d guide](helm/airflow/README-k3d.md). Populate the DAG ConfigMap and install Airflow.
 
+   For an existing deployment, merge the updated `values-k3d.yaml` settings into `values-local.yaml` while preserving your local credentials and overrides. Include the `feast_materialization_pod_dag.py` volume mount before upgrading.
+
    ```bash
    kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
    kubectl -n airflow create configmap airflow-kubernetes-dags \
@@ -147,6 +153,8 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
      -f helm/airflow/values-local.yaml --wait --timeout 15m
    kubectl get pods,ingress -n airflow
    ```
+
+   When refreshing DAG files through the ConfigMap alone, restart the Airflow DAG processor with `kubectl -n airflow rollout restart deployment/airflow-dag-processor` so its `subPath` mounts pick up the new files.
 
 3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://<docker-host>:15002`, and the MinIO and datamart settings. The dashboard write runs through Spark Connect, so the PostgreSQL endpoint passed to that job must also be reachable from Spark on the Docker network. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
 
@@ -250,15 +258,34 @@ Feast serves the same feature definitions for training and inference. The Postgr
 
 - **Training** uses `get_historical_features` via the Offline API on port `8815`. Feast retrieves features available at each observation timestamp so the training notebook can build a point-in-time dataset. [Taxi demand training notebook](src/development/notebooks/taxi_demand_training.ipynb)
 - **Inference** uses `get_online_features` via the Online API on port `6566`. The forecast service retrieves the latest materialized features for a pickup zone and taxi type from Redis. [Ride forecast API](src/development/ride_forcaster_app/README.md)
-- **Materialization** copies new feature rows from PostgreSQL to Redis. The Compose Airflow DAG runs `feast materialize-incremental` every minute through `DockerOperator`, using each run's data interval end as the cutoff. The first run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Feature store setup](src/development/feature_store/README.md)
+- **Materialization** runs `feast materialize-incremental` hourly in `feast_materialization_dag`. On k3d, Airflow launches a `KubernetesPodOperator` task with the Feast image from Harbor. In Compose, it uses `DockerOperator`. Scheduled runs use the data interval end as the cutoff. The first incremental run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Compose feature store setup](src/development/feature_store/README.md)
 
-Run `feast apply` to register the feature definitions in PostgreSQL before training, serving, or materializing. The optional Kubernetes chart deploys the two API services and expects the registry, offline PostgreSQL source, and Redis to be reachable. The scheduled materialization job is defined in the Compose Airflow DAG. [Feast API Helm chart](helm/feast-api/README.md)
+### Deploy Feast on k3d
+
+Start with the datamart PostgreSQL service and the initialized `public.online_feature` table. Install persistent Redis in `feature-store` and create the Airflow namespace if needed. The sync script reads `datamart-postgres-auth` and creates `feast-runtime-credentials` in both namespaces.
+
+```bash
+helm upgrade --install feast-redis helm/redis -n feature-store \
+  --create-namespace --wait --timeout 5m
+kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
+python3 helm/feast-api/scripts/sync-runtime-secret.py
+```
+
+Create `harbor-image-pull` in both namespaces. Deploy the APIs through the [Jenkins Feast job](#kubernetes-deployments) or install them manually with the k3d profile. For a manual install, confirm the configured image exists in Harbor and override `image.repository` and `image.tag` if needed. The profile runs `feast apply` before installing or upgrading the APIs to register the feature definitions in PostgreSQL. [Redis chart](helm/redis/README.md) · [Feast API chart](helm/feast-api/README.md)
+
+```bash
+helm upgrade --install feast-api helm/feast-api -n feature-store \
+  -f helm/feast-api/values-k3d.yaml --wait --timeout 10m
+kubectl get pods,svc,ingress -n feature-store
+```
+
+Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. If you roll out a new API image, update the image in the Kubernetes materialization DAG to the same tag and refresh the DAG ConfigMap and Airflow DAG processor. To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
 
 ## Jenkins - CI/CD pipeline
 
 ### Build, test, and publish images
 
-The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder contains a Pipeline job per configured module. Jobs load their module's `Jenkinsfile` from GitHub, run the checks defined there, and publish images to Harbor with per-job tags such as `1.42`.
+The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder supports single-branch jobs that default to `dev` and optional multibranch jobs that discover `main` and `dev` when the module's `Jenkinsfile` exists. Each job runs the checks in that file and publishes images to Harbor. Tags use the job's build number, such as `1.42` for a single-branch job or `1.42-dev` for a multibranch `dev` build.
 
 1. Build the agent image using `src/jenkins/k8s-agent/Dockerfile` with `src/jenkins/k8s-agent` as its build context, and publish it to Harbor. Create the `jenkins` namespace and pull Secret, then create the application namespaces listed in `helm/jenkins/deployer-rbac.yaml` before applying that manifest. [Jenkins k3d guide](helm/jenkins/K3D.md)
 2. Install the controller with its metrics overlay after the Prometheus Operator CRDs are available.
@@ -280,17 +307,14 @@ The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jen
    bash src/jenkins/create-pipelines.sh
    ```
 
-For webhook-triggered builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. Apply application releases separately with the pinned image tags using Helm or `kubectl`. The streaming Jenkins job publishes the Compose job-init image. Build the operator-managed Flink runtime image with the [Kubernetes Dockerfile](src/online_pipeline/stream_engine/Dockerfile.kubernetes).
+Configure multibranch jobs using the setup guide. For webhook-triggered single-branch builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. [Pipeline job setup](src/jenkins/SETUP.md#create-the-folder-properties-and-pipeline-jobs)
 
-### Planned Kubernetes deployments
+### Kubernetes deployments
 
-The current pipelines publish images to Harbor. The planned CD workflow will roll out selected images to Kubernetes after a successful push.
+- **Feast API.** On `dev`, the feature-store job runs a Helm upgrade with the k3d values and the image tag from that build. Set up Redis, the runtime and image-pull Secrets, and Jenkins deployer permissions before the first deployment. If you configure both job types, enable a single Feast job to avoid competing deployments to the same release. [Feast k3d setup](#deploy-feast-on-k3d) · [Jenkins deployment permissions](helm/jenkins/K3D.md#jenkins-deployment-permissions)
+- **Flink.** The streaming job builds the Compose job-init image and the Kubernetes runtime image in separate stages. Its deployment stage is gated to `main`. The current `main` branch has no module Jenkinsfile, so deploy the Kubernetes image published by the `dev` build manually. Set `flink.image` to its full Harbor image reference when installing or upgrading the chart. [Streaming Jenkinsfile](src/online_pipeline/stream_engine/Jenkinsfile) · [Flink Operator guide](helm/flink-operator/README.md)
 
-1. **Connect Jenkins to Kubernetes.** Run the deployment stage in a Kubernetes agent pod with Helm and `kubectl`. Use the `jenkins-deployer` service account with permissions in the target namespace.
-2. **Set the release's image version.** Pass the exact Harbor repository and tag from the build that published the image. Set the chart's image values for that release. For example, Feast API uses `image.repository` and `image.tag`.
-3. **Upgrade and verify the release.** Run `helm upgrade --install` with the target environment's values and the new image version. Wait for the rollout and confirm the workload is running the expected tag.
-
-Use CD for selected long-running Kubernetes workloads. Airflow batch tasks launch fresh pods and read their image from `BATCH_PROCESSOR_IMAGE`, so a new task image can take effect without upgrading the Airflow release. With the current `IfNotPresent` policy, set the variable to the new versioned tag. For a moving `:latest` tag, Jenkins must publish it and task pods must use `image_pull_policy="Always"`. [Jenkins deployment permissions](helm/jenkins/K3D.md#jenkins-deployment-permissions)
+For Airflow batch tasks, set `BATCH_PROCESSOR_IMAGE` to the new versioned Harbor tag. The next task pods use it without an Airflow release upgrade.
 
 ## Monitoring and logging
 
