@@ -54,5 +54,63 @@ pipeline {
                 }
             }
         }
+
+        stage('Build and push Kubernetes Flink image') {
+            when {
+                expression {
+                    def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
+                        changeSet.items.collectMany { item -> item.affectedPaths }
+                    }
+                    return currentBuild.number == 1 || changedPaths.any { path ->
+                        path.startsWith('src/online_pipeline/stream_engine/') ||
+                            path.startsWith('assets/jars/') ||
+                            path.startsWith('helm/flink-operator/')
+                    }
+                }
+            }
+            steps {
+                script {
+                    def imageName = 'online-flink-k8s'
+                    def imageTag = "1.${env.BUILD_NUMBER}"
+
+                    docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
+                        def image = docker.build(
+                            "${env.HARBOR_IMAGE}/${imageName}:${imageTag}",
+                            '-f src/online_pipeline/stream_engine/Dockerfile.kubernetes .'
+                        )
+                        image.push()
+                    }
+                }
+            }
+        }
+
+        stage('Deploy Flink jobs to Kubernetes') {
+            when {
+                allOf {
+                    expression {
+                        (env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main') == 'main'
+                    }
+                    expression {
+                        def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
+                            changeSet.items.collectMany { item -> item.affectedPaths }
+                        }
+                        return currentBuild.number == 1 || changedPaths.any { path ->
+                            path.startsWith('src/online_pipeline/stream_engine/') ||
+                                path.startsWith('assets/jars/') ||
+                                path.startsWith('helm/flink-operator/')
+                        }
+                    }
+                }
+            }
+            steps {
+                sh """
+                    helm upgrade --install taxi-streaming helm/flink-operator \\
+                      --namespace flink \\
+                      --values helm/flink-operator/values.yaml \\
+                      --set-string flink.image=${env.HARBOR_IMAGE}/online-flink-k8s:1.${env.BUILD_NUMBER} \\
+                      --wait --timeout 10m
+                """
+            }
+        }
     }
 }

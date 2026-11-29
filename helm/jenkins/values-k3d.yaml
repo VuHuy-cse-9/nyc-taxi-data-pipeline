@@ -44,7 +44,7 @@ agent:
   image:
     registry: 192.168.2.21:5000
     repository: nyc-data-platform/jenkins-k8s-agent
-    tag: "2.590"
+    tag: "2.590-helm"
   imagePullSecretName: harbor-image-pull
   resources:
     requests:
@@ -74,3 +74,7 @@ agent:
         limits:
           cpu: "2"
           memory: 4Gi
+serviceAccountAgent:
+  create: true
+  name: jenkins-deployer
+  automountServiceAccountToken: true
