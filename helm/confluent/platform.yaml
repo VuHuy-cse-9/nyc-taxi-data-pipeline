@@ -17,11 +17,15 @@ spec:
   podTemplate:
     resources:
       requests:
-        cpu: 250m
-        memory: 512Mi
+        cpu: 100m
+        memory: 384Mi
       limits:
-        cpu: "1"
-        memory: 1Gi
+        cpu: 500m
+        memory: 768Mi
+  configOverrides:
+    jvm:
+      - -Xms256M
+      - -Xmx384M
 ---
 apiVersion: platform.confluent.io/v1beta1
 kind: Kafka
@@ -51,6 +55,9 @@ spec:
           portOffset: 30092
           host: k3d-data-platform-cluster-server-0
   configOverrides:
+    jvm:
+      - -Xms768M
+      - -Xmx768M
     server:
       - offsets.topic.replication.factor=1
       - transaction.state.log.replication.factor=1
@@ -62,11 +69,11 @@ spec:
       kafkacluster-manual-roll: external-listener-nginx-tcp-1
     resources:
       requests:
-        cpu: 500m
-        memory: 2Gi
+        cpu: 250m
+        memory: 1536Mi
       limits:
         cpu: "2"
-        memory: 4Gi
+        memory: 3Gi
 ---
 apiVersion: platform.confluent.io/v1beta1
 kind: Connect
@@ -86,6 +93,9 @@ spec:
     schemaRegistry:
       url: http://schemaregistry.confluent.svc.cluster.local:8081
   configOverrides:
+    jvm:
+      - -Xms512M
+      - -Xmx768M
     server:
       - group.id=1
       - config.storage.topic=connect_configs
@@ -103,8 +113,8 @@ spec:
   podTemplate:
     resources:
       requests:
-        cpu: 250m
-        memory: 1Gi
+        cpu: 100m
+        memory: 1280Mi
       limits:
         cpu: "1"
         memory: 2Gi
@@ -127,11 +137,15 @@ spec:
   podTemplate:
     resources:
       requests:
-        cpu: 250m
-        memory: 512Mi
+        cpu: 100m
+        memory: 384Mi
       limits:
-        cpu: "1"
-        memory: 1Gi
+        cpu: 500m
+        memory: 768Mi
+  configOverrides:
+    jvm:
+      - -Xms256M
+      - -Xmx384M
 ---
 apiVersion: platform.confluent.io/v1beta1
 kind: Connect
@@ -154,6 +168,9 @@ spec:
     schemaRegistry:
       url: http://schemaregistry.confluent.svc.cluster.local:8081
   configOverrides:
+    jvm:
+      - -Xms512M
+      - -Xmx768M
     server:
       - config.storage.topic=docker-connect-configs
       - config.storage.replication.factor=1
@@ -170,8 +187,8 @@ spec:
   podTemplate:
     resources:
       requests:
-        cpu: 250m
-        memory: 1Gi
+        cpu: 100m
+        memory: 1280Mi
       limits:
         cpu: "1"
         memory: 2Gi
@@ -201,8 +218,8 @@ spec:
         url: http://connect.confluent.svc.cluster.local:8083
   configOverrides:
     jvm:
-      - -Xms1G
-      - -Xmx1G
+      - -Xms512M
+      - -Xmx768M
     server:
       - confluent.controlcenter.internal.topics.replication=1
       - confluent.controlcenter.internal.topics.partitions=1
@@ -213,8 +230,8 @@ spec:
   podTemplate:
     resources:
       requests:
-        cpu: 500m
-        memory: 1500Mi
+        cpu: 250m
+        memory: 1280Mi
       limits:
         cpu: "2"
-        memory: 3Gi
+        memory: 2560Mi
