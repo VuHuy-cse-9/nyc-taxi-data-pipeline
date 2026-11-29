@@ -105,7 +105,9 @@ dagProcessor:
       memory: 512Mi
 
 triggerer:
-  enabled: true
+  # Current DAGs use synchronous operators and reschedule-mode sensors only.
+  # Enable the triggerer if a deferrable operator or sensor is added.
+  enabled: false
   replicas: 1
   persistence:
     enabled: false
@@ -211,6 +213,11 @@ logs:
     storageClassName: local-path
 
 config:
+  dag_processor:
+    # This development deployment has only a few DAG files to parse.
+    parsing_processes: 1
+    # Reduce idle DAG parsing work; changes can take up to a minute to appear.
+    min_file_process_interval: 60
   core:
     auth_manager: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
     dags_folder: /opt/airflow/local-dags
