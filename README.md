@@ -279,7 +279,7 @@ helm upgrade --install feast-api helm/feast-api -n feature-store \
 kubectl get pods,svc,ingress -n feature-store
 ```
 
-Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. If you roll out a new API image, update the image in the Kubernetes materialization DAG to the same tag and refresh the DAG ConfigMap and Airflow DAG processor. To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
+Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. The APIs and new materialization pods pull the shared Harbor `:dev` tag. If you configure a custom image for the APIs, use the same image in the Kubernetes materialization DAG and refresh the DAG ConfigMap and Airflow DAG processor. To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
 
 ## Jenkins - CI/CD pipeline
 
@@ -311,7 +311,7 @@ Configure multibranch jobs using the setup guide. For webhook-triggered single-b
 
 ### Kubernetes deployments
 
-- **Feast API.** On `dev`, the feature-store job runs a Helm upgrade with the k3d values and the image tag from that build. Set up Redis, the runtime and image-pull Secrets, and Jenkins deployer permissions before the first deployment. If you configure both job types, enable a single Feast job to avoid competing deployments to the same release. [Feast k3d setup](#deploy-feast-on-k3d) · [Jenkins deployment permissions](helm/jenkins/K3D.md#jenkins-deployment-permissions)
+- **Feast API.** The feature-store multibranch `dev` job owns deployment. It publishes the versioned build and the shared `:dev` tag, then runs a Helm upgrade with that shared tag and a build-specific rollout ID. The single-branch job publishes versioned builds. Set up Redis, the runtime and image-pull Secrets, and Jenkins deployer permissions before the first deployment. [Feast k3d setup](#deploy-feast-on-k3d) · [Jenkins deployment permissions](helm/jenkins/K3D.md#jenkins-deployment-permissions)
 - **Flink.** The streaming job builds the Compose job-init image and the Kubernetes runtime image in separate stages. Its deployment stage is gated to `main`. The current `main` branch has no module Jenkinsfile, so deploy the Kubernetes image published by the `dev` build manually. Set `flink.image` to its full Harbor image reference when installing or upgrading the chart. [Streaming Jenkinsfile](src/online_pipeline/stream_engine/Jenkinsfile) · [Flink Operator guide](helm/flink-operator/README.md)
 
 For Airflow batch tasks, set `BATCH_PROCESSOR_IMAGE` to the new versioned Harbor tag. The next task pods use it without an Airflow release upgrade.
