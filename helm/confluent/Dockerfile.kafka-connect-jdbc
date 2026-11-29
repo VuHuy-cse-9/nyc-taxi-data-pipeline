@@ -1,0 +1,6 @@
+FROM confluentinc/cp-server-connect:7.9.2
+
+# These ignored local project artifacts match the JdbcSinkConnector configured
+# by src/online_pipeline/debezium/postgresql_sink.json.
+COPY assets/jars/connect_plugins/kafka-connect-jdbc-10.8.2.jar /etc/kafka-connect/jars/jdbc/
+COPY assets/jars/connect_plugins/postgresql-42.7.7.jar /etc/kafka-connect/jars/jdbc/

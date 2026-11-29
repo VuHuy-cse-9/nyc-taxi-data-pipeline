@@ -1,0 +1,41 @@
+# PostgreSQL 17 matches the current Compose datamart major version.
+image:
+  repository: postgres
+  pullPolicy: IfNotPresent
+  versionOverride: "17"
+
+replicaCount: 1
+
+environmentVariables:
+  PGDATA: /var/lib/postgresql/data/dbdata
+environmentVariablesFrom:
+  - secretRef:
+      name: datamart-postgres-auth
+environmentVariablesExclude:
+  - POSTGRES_USER
+  - POSTGRES_PASSWORD
+  - POSTGRES_DB
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 2Gi
+
+volume:
+  enabled: true
+  className: local-path
+  size: 10Gi
+  mountPath: /var/lib/postgresql/data
+
+service:
+  type: ClusterIP
+  port: 5432
+
+ingress:
+  enabled: false
+
+tests:
+  enabled: false

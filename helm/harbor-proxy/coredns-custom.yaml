@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  docker-hub.override: |
+    forward docker.io 192.168.2.253 {
+      force_tcp
+    }
+    forward cloudflare.docker.com 192.168.2.253 {
+      force_tcp
+    }
+    forward cloudfront.docker.com 192.168.2.253 {
+      force_tcp
+    }
+    forward ghcr.io 192.168.2.253 {
+      force_tcp
+    }
+    forward githubusercontent.com 192.168.2.253 {
+      force_tcp
+    }

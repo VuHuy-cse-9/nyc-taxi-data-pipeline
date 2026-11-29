@@ -1,4 +1,5 @@
 from jar_paths import JARS_PATH
+from jobs.common import execute_sql
 from pyflink.table import EnvironmentSettings, TableEnvironment, Table
 from pyflink.table.expressions import col, coalesce, timestamp_diff, TimePointUnit
 import logging
@@ -39,7 +40,7 @@ CREATE TABLE raw_for_hire_vehicle (
 def parse_data(t_env: TableEnvironment) -> Table:
     
     # Create table from schema.
-    t_env.execute_sql(source_ddl)
+    execute_sql(t_env, source_ddl)
 
     table = t_env.from_path("raw_for_hire_vehicle")
     table = table.select(

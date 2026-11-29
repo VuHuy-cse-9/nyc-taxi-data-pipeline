@@ -9,19 +9,22 @@ if [ "$MODE" == "master" ]; then
     /opt/spark/sbin/start-master.sh
 elif [ "$MODE" == "worker" ]; then
     echo "👷 Starting Spark worker..."
-    /opt/spark/sbin/start-worker.sh spark://spark-master:7077
+    /opt/spark/sbin/start-worker.sh spark://spark-master:7077 \
+        --cores "${SPARK_WORKER_CORES:-4}" \
+        --memory "${SPARK_WORKER_MEMORY:-4g}"
 elif [ "$MODE" == "connect" ]; then
     echo "🔌 Starting Spark Connect server..."
     /opt/spark/sbin/start-connect-server.sh \
         --master spark://spark-master:7077 \
+        --conf spark.cores.max="${SPARK_CONNECT_CORES_MAX:-4}" \
         --conf spark.driver.host=spark-connect \
         --conf spark.driver.bindAddress=0.0.0.0 \
         --conf spark.connect.grpc.binding.address=0.0.0.0 \
         --conf spark.connect.grpc.binding.port=15002 \
         --conf spark.ui.port=4040 \
-        --conf spark.executor.memory=8g \
-        --conf spark.driver.memory=4g \
-        --conf spark.memory.fraction=0.9 \
+        --conf spark.executor.memory="${SPARK_EXECUTOR_MEMORY:-3g}" \
+        --conf spark.driver.memory="${SPARK_DRIVER_MEMORY:-1g}" \
+        --conf spark.memory.fraction="${SPARK_MEMORY_FRACTION:-0.6}" \
         --conf spark.hadoop.fs.s3a.endpoint="$MINIO_ENDPOINT" \
         --conf spark.hadoop.fs.s3a.access.key="$MINIO_ACCESS_KEY" \
         --conf spark.hadoop.fs.s3a.secret.key="$MINIO_SECRET_KEY" \

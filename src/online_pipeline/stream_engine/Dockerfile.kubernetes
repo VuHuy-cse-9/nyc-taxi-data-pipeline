@@ -1,0 +1,18 @@
+FROM flink:2.2.0-java21
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-pip \
+    && python3 -m pip install --break-system-packages --no-cache-dir apache-flink==2.2.0 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY assets/jars/*.jar /opt/flink/usrlib/
+COPY assets/jars/debezium_plugins/*.jar /opt/flink/usrlib/debezium_plugins/
+COPY src/online_pipeline/stream_engine /opt/flink/usrlib/stream_engine
+
+ENV PYTHONPATH=/opt/flink/usrlib/stream_engine
+ENV PYFLINK_CLIENT_EXECUTABLE=/usr/bin/python3
+
+USER flink

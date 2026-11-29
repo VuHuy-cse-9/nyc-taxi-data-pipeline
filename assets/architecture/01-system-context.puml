@@ -1,0 +1,24 @@
+@startuml NYC_Taxi_C4_Context
+!include <C4/C4_Context>
+!include <tupadr3/font-awesome-5/users>
+!include <tupadr3/font-awesome-5/database>
+!include <tupadr3/font-awesome-5/server>
+LAYOUT_LANDSCAPE()
+HIDE_STEREOTYPE()
+
+Person(analyst, "Data Analyst", "Explores curated taxi data and dashboards", $sprite="users")
+Person(scientist, "Data Scientist / ML Engineer", "Builds training datasets and models", $sprite="users")
+Person_Ext(application, "Product Application", "Requests taxi demand forecasts", $sprite="server")
+System_Ext(sources, "NYC Taxi Data Sources", "Public trip data and operational feeds", $sprite="database")
+
+System_Boundary(platform_boundary, "NYC Taxi Data Platform") {
+  System(platform, "NYC Taxi Data Platform", "Ingests taxi data, builds batch and streaming datasets, and provides SQL and Feast feature access", $sprite="server")
+}
+
+Rel(sources, platform, "Supplies trip data and change events")
+Rel(analyst, platform, "Explores data through dashboards and SQL")
+Rel(scientist, platform, "Retrieves historical features and trains models")
+Rel(application, platform, "Requests online features and forecasts")
+
+SHOW_LEGEND()
+@enduml

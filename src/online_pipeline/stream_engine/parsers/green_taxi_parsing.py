@@ -1,4 +1,5 @@
 from jar_paths import JARS_PATH
+from jobs.common import execute_sql
 from pyflink.table import EnvironmentSettings, TableEnvironment, Table
 from pyflink.table.expressions import col
 import logging
@@ -8,32 +9,43 @@ logger = logging.getLogger(__name__)
 
 
 
-avro_source_ddl = """
+source_ddl = """
 CREATE TABLE raw_green_taxi (
-    id STRING,
-    vendorid INT,
-    lpep_pickup_datetime STRING,
-    lpep_dropoff_datetime STRING,
-    passenger_count INT,
-    trip_distance DOUBLE,
-    ratecodeid INT,
-    store_and_fwd_flag STRING,
-    pulocationid INT,
-    dolocationid INT,
-    payment_type INT,
-    fare_amount DOUBLE,
-    extra DOUBLE,
-    mta_tax DOUBLE,
-    tip_amount DOUBLE,
-    tolls_amount DOUBLE,
-    improvement_surcharge DOUBLE,
-    total_amount DOUBLE,
-    ehail_fee DOUBLE,
-    trip_type DOUBLE,
-    congestion_surcharge DOUBLE,
-    cbd_congestion_fee DOUBLE,
-    pickup_datetime AS TO_TIMESTAMP(lpep_pickup_datetime),
-    dropoff_datetime AS TO_TIMESTAMP(lpep_dropoff_datetime),
+    payload ROW(
+        `after` ROW(
+            id STRING, vendorid INT, lpep_pickup_datetime STRING,
+            lpep_dropoff_datetime STRING, passenger_count INT,
+            trip_distance DOUBLE, ratecodeid INT, store_and_fwd_flag STRING,
+            pulocationid INT, dolocationid INT, payment_type INT,
+            fare_amount DOUBLE, extra DOUBLE, mta_tax DOUBLE,
+            tip_amount DOUBLE, tolls_amount DOUBLE,
+            improvement_surcharge DOUBLE, total_amount DOUBLE,
+            ehail_fee DOUBLE, trip_type DOUBLE,
+            congestion_surcharge DOUBLE, cbd_congestion_fee DOUBLE
+        )
+    ),
+    id AS payload.`after`.id,
+    vendorid AS payload.`after`.vendorid,
+    passenger_count AS payload.`after`.passenger_count,
+    trip_distance AS payload.`after`.trip_distance,
+    ratecodeid AS payload.`after`.ratecodeid,
+    store_and_fwd_flag AS payload.`after`.store_and_fwd_flag,
+    pulocationid AS payload.`after`.pulocationid,
+    dolocationid AS payload.`after`.dolocationid,
+    payment_type AS payload.`after`.payment_type,
+    fare_amount AS payload.`after`.fare_amount,
+    extra AS payload.`after`.extra,
+    mta_tax AS payload.`after`.mta_tax,
+    tip_amount AS payload.`after`.tip_amount,
+    tolls_amount AS payload.`after`.tolls_amount,
+    improvement_surcharge AS payload.`after`.improvement_surcharge,
+    total_amount AS payload.`after`.total_amount,
+    ehail_fee AS payload.`after`.ehail_fee,
+    trip_type AS payload.`after`.trip_type,
+    congestion_surcharge AS payload.`after`.congestion_surcharge,
+    cbd_congestion_fee AS payload.`after`.cbd_congestion_fee,
+    pickup_datetime AS TO_TIMESTAMP(payload.`after`.lpep_pickup_datetime),
+    dropoff_datetime AS TO_TIMESTAMP(payload.`after`.lpep_dropoff_datetime),
     WATERMARK FOR pickup_datetime AS pickup_datetime - INTERVAL '1' SECOND
 ) WITH (
     'connector' = 'kafka',
@@ -42,15 +54,14 @@ CREATE TABLE raw_green_taxi (
     'properties.group.id' = 'preprocess-green-taxi',
     'scan.startup.mode' = 'earliest-offset',
     'scan.watermark.idle-timeout'='5second',
-    'format' = 'debezium-avro-confluent',
-    'debezium-avro-confluent.url' = 'http://schema-registry:8081'
+    'format' = 'json'
 )
 """
 
 def parse_data(t_env: TableEnvironment) -> Table:
 
     # Create table from schema.
-    t_env.execute_sql(avro_source_ddl)
+    execute_sql(t_env, source_ddl)
 
     table = t_env.from_path("raw_green_taxi")
 

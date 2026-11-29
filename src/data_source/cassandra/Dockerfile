@@ -17,9 +17,9 @@ RUN curl -fSL -o $DEBEZIUM_HOME/debezium-connector-cassandra.jar \
 
 
 COPY log4j.properties config.properties $DEBEZIUM_HOME/
-COPY startup-script.sh $DEBEZIUM_HOME/startup-script.sh
+COPY startup-script.sh cdc-startup-script.sh $DEBEZIUM_HOME/
 
-RUN chmod +x $DEBEZIUM_HOME/startup-script.sh &&\
+RUN chmod +x $DEBEZIUM_HOME/startup-script.sh $DEBEZIUM_HOME/cdc-startup-script.sh &&\
     chown -R cassandra:cassandra $CASSANDRA_YAML/cassandra.yaml $DEBEZIUM_HOME
 
 USER cassandra

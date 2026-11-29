@@ -1,0 +1,35 @@
+# Airflow on the local k3d cluster
+
+Use this directory for the Kubernetes Airflow release. The upstream chart is
+pinned at 1.19.0 / Airflow 3.1.7; local overrides are in `values-k3d.yaml` and
+the cluster-specific workflow is in `README-k3d.md`.
+
+## Local target and access
+
+- Context: `k3d-data-platform-cluster`; namespace/release: `airflow`.
+- Executor: `KubernetesExecutor`; metadata PostgreSQL uses an 8Gi `local-path`
+  PVC. This is single-node development storage.
+- Ingress: class `nginx`, host `airflow.localhost`, URL
+  `http://airflow.localhost:8080`.
+- Task pods need `harbor-image-pull` in `airflow` and Airflow Variables for
+  Harbor image, Spark Connect, MinIO, Hive Metastore, and datamart endpoints.
+  Use host-reachable addresses such as `192.168.2.21`; Compose service DNS is
+  unavailable to Kubernetes pods.
+
+## Deploy and inspect
+
+Use the local values copy described in `README-k3d.md`; keep real passwords out
+of tracked files. Refresh `airflow-kubernetes-dags` when the Kubernetes DAGs
+change. From the repository root:
+
+```bash
+kubectl config current-context
+kubectl get storageclass local-path
+kubectl get ingressclass nginx
+helm upgrade --install airflow helm/airflow -n airflow --create-namespace \
+  -f helm/airflow/values-local.yaml --wait --timeout 15m
+kubectl get pods,ingress -n airflow
+```
+
+Do not install another ingress controller or replace the upstream chart with
+an unpinned version. For chart and DAG details, follow `README-k3d.md`.

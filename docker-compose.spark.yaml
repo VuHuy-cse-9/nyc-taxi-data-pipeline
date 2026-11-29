@@ -1,0 +1,69 @@
+networks:
+  doan_nyc_network:
+    external: true
+
+services:
+  spark-master:
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
+    cpus: 0.5
+    mem_limit: 1g
+    ports:
+      - "7077:7077"
+      - "18081:8080"
+    environment:
+      MODE: "master"
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  spark-worker:
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
+    cpus: 3.0
+    mem_limit: 5g
+    environment:
+      MODE: "worker"
+      SPARK_WORKER_CORES: "4"
+      SPARK_WORKER_MEMORY: "4g"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
+    depends_on:
+      - spark-master
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  spark-connect:
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
+    cpus: 1.5
+    mem_limit: 2560m
+    ports:
+      - "15002:15002"
+      - "14040:4040"
+    environment:
+      MODE: "connect"
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      MINIO_SECURE: "false"
+      SPARK_CONNECT_CORES_MAX: "3"
+      SPARK_EXECUTOR_MEMORY: "3g"
+      SPARK_DRIVER_MEMORY: "1g"
+      SPARK_MEMORY_FRACTION: "0.6"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
+    depends_on:
+      - spark-master
+      - spark-worker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

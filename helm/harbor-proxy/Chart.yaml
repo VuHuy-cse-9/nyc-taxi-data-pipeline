@@ -1,0 +1,6 @@
+apiVersion: v2
+name: harbor-proxy
+description: Shared NodePort proxy from k3d image pulls to the host Harbor registry
+type: application
+version: 0.1.0
+appVersion: "1.8.1.3"

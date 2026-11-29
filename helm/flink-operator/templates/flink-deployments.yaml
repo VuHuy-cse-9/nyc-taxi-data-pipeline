@@ -1,0 +1,56 @@
+{{- range .Values.flink.jobs }}
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: {{ .name }}
+  labels:
+    app.kubernetes.io/part-of: nyc-taxi-streaming
+spec:
+  image: {{ $.Values.flink.image | quote }}
+  flinkVersion: {{ $.Values.flink.version }}
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: {{ $.Values.flink.resources.taskManager.slots | quote }}
+    parallelism.default: "1"
+    table.local-time-zone: America/New_York
+    restart-strategy.type: {{ $.Values.flink.restartStrategy.type | quote }}
+    restart-strategy.exponential-delay.initial-backoff: {{ $.Values.flink.restartStrategy.initialBackoff | quote }}
+    restart-strategy.exponential-delay.max-backoff: {{ $.Values.flink.restartStrategy.maxBackoff | quote }}
+    restart-strategy.exponential-delay.backoff-multiplier: {{ $.Values.flink.restartStrategy.backoffMultiplier | quote }}
+    restart-strategy.exponential-delay.reset-backoff-threshold: {{ $.Values.flink.restartStrategy.resetBackoffThreshold | quote }}
+    restart-strategy.exponential-delay.jitter-factor: {{ $.Values.flink.restartStrategy.jitterFactor | quote }}
+  restartNonce: {{ $.Values.flink.restartNonce }}
+  podTemplate:
+    spec:
+      imagePullSecrets:
+        - name: harbor-image-pull
+      containers:
+        - name: flink-main-container
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: {{ $.Values.flink.kafkaBootstrapServers | quote }}
+            - name: SCHEMA_REGISTRY_HOST_PORT
+              value: {{ $.Values.flink.schemaRegistryHostPort | quote }}
+  jobManager:
+    resources:
+      requests:
+        cpu: {{ $.Values.flink.resources.jobManager.cpu | quote }}
+        memory: {{ $.Values.flink.resources.jobManager.memory | quote }}
+  taskManager:
+    resources:
+      requests:
+        cpu: {{ $.Values.flink.resources.taskManager.cpu | quote }}
+        memory: {{ $.Values.flink.resources.taskManager.memory | quote }}
+  job:
+    jarURI: local:///opt/flink/opt/flink-python-2.2.0.jar
+    entryClass: org.apache.flink.client.python.PythonDriver
+    args:
+      - -pyclientexec
+      - /usr/bin/python3
+      - -py
+      - /opt/flink/usrlib/stream_engine/{{ .script }}
+    parallelism: 1
+    upgradeMode: stateless
+    state: running
+---
+{{- end }}

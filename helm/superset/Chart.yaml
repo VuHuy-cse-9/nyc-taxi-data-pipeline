@@ -1,0 +1,10 @@
+apiVersion: v2
+name: nyc-taxi-superset
+version: 0.1.0
+appVersion: "6.0.0"
+description: NYC Taxi Superset deployment using the upstream Apache Superset chart
+
+dependencies:
+  - name: superset
+    version: 0.22.8
+    repository: https://apache.github.io/superset

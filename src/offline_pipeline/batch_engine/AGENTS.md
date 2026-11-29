@@ -16,7 +16,7 @@ uv run -m database.dashboard_client
 uv run -m dashboard.dashboard
 ```
 
-The offline Compose stack must be running before integration work, including the `spark-connect` service. Batch clients connect through `SPARK_REMOTE` (normally `sc://spark-connect:15002`); Spark runtime settings, MinIO credentials, and connector JARs are configured on the Connect server. Configure credentials, source type, and ingestion month through `.env`/environment variables; do not hardcode secrets.
+Start the offline data services and the separate Spark Compose stack before integration work. Spark Connect runs from `docker-compose.spark.yaml`; Compose clients connect through `SPARK_REMOTE=sc://spark-connect:15002`. Kubernetes clients must use a host address reachable from the cluster because Compose service DNS is private to the Docker network. Spark runtime settings, MinIO credentials, and connector JARs are configured on the Connect server. Configure credentials, source type, and ingestion month through `.env`/environment variables; do not hardcode secrets.
 
 ## Coding and Data Contracts
 
