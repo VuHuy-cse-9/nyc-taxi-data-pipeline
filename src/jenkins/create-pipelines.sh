@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Creates one Jenkins Pipeline job per module Jenkinsfile. Existing jobs are left as-is.
+# Creates retained single-branch Pipeline jobs per module Jenkinsfile.
+# Configure main/dev Multibranch jobs with configure-multibranch-jobs.groovy.
 # Required environment: JENKINS_URL, JENKINS_USER, JENKINS_API_TOKEN.
 # Optional environment: JOB_FOLDER, JOB_PREFIX, GITHUB_CREDENTIALS_ID,
 # HARBOR_CREDENTIALS_ID, HARBOR_REGISTRY_URL, HARBOR_IMAGE,

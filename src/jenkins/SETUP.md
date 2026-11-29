@@ -1,8 +1,9 @@
 # Jenkins Setup
 
-This repository uses one Jenkins Pipeline job per deployable image. The jobs are
-created inside the `nyc-data-platform` folder and load their pipeline definitions
-from the module-specific `Jenkinsfile` paths listed in `create-pipelines.sh`.
+This repository uses a Multibranch Pipeline job per module pipeline so Jenkins
+builds both `main` and `dev` from the module-specific `Jenkinsfile` paths listed
+in `create-pipelines.sh`. Existing single-branch jobs are retained for build
+history.
 
 ## Requirements
 
@@ -11,6 +12,8 @@ from the module-specific `Jenkinsfile` paths listed in `create-pipelines.sh`.
   `withFolderProperties()` to load shared values from their parent folder.
 - The **Git**, **GitHub**, **Pipeline**, **Docker Pipeline**, and **SSH Build
   Agents** plugins.
+- The **GitHub Branch Source** and **Pipeline: Multibranch** plugins for branch
+  discovery.
 - A Jenkins SSH agent configured with the `build-agent-group` label. The provided
   agent image includes Git, Python 3.11, `uv`, and Docker CLI.
 
@@ -112,22 +115,31 @@ only credential IDs, which tell Jenkins which stored credentials to use.
 
 ## Create the folder properties and pipeline jobs
 
-The setup script creates the `nyc-data-platform` folder if it does not exist,
-sets its shared properties, and creates any missing module jobs. It leaves
-existing jobs in place.
+The `nyc-data-platform` folder contains the existing single-branch jobs and
+branch-aware jobs named `<pipeline>-branches`. Each branch-aware job discovers
+only `main` and `dev`. Jenkins sets `BRANCH_NAME` for each branch job, which the
+Jenkinsfiles use for checkout and to restrict Kubernetes CD to `main`. CI image
+tags from `dev` end in `-dev`, keeping them separate from `main` tags.
+
+After running `create-pipelines.sh`, open **Manage Jenkins → Script Console**,
+paste the contents of `src/jenkins/configure-multibranch-jobs.groovy`, and run
+it. This creates or updates the `*-branches` jobs and scans every five minutes.
+Keep the GitHub PAT credential ID in that script aligned with the credential
+configured in Jenkins.
 
 The default folder properties are:
 
 | Property | Default value |
 | --- | --- |
 | `GITHUB_CREDENTIALS_ID` | `github-dataplatform-personal-access-token` |
-| `GITHUB_BRANCH` | `main` |
+| `GITHUB_BRANCH` | `main` (used by the retained single-branch jobs) |
 | `HARBOR_CREDENTIALS_ID` | `nyc-data-platform-harbor-access-token` |
 | `HARBOR_REGISTRY_URL` | `http://localhost:5000` |
 | `HARBOR_IMAGE` | `localhost:5000/nyc-data-platform` |
 
 Each module Jenkinsfile enables `withFolderProperties()` and reads these values
-from `env`. `HARBOR_IMAGE` is the Harbor project path. The setup script also
+from `env`. Branch-aware jobs override `GITHUB_BRANCH` with `BRANCH_NAME` when
+checking out source. `HARBOR_IMAGE` is the Harbor project path. The setup script also
 sets the Jenkins account in `JENKINS_USER_ID` (defaulting to `JENKINS_USER`)
 to the timezone in `JENKINS_USER_TIMEZONE` (default `Asia/Ho_Chi_Minh`). The API
 account needs Jenkins administrator permission for this setting. Each pipeline
@@ -159,6 +171,9 @@ export JENKINS_USER_TIMEZONE='Asia/Ho_Chi_Minh'
 ./src/jenkins/create-pipelines.sh
 ```
 
+For Multibranch jobs, Jenkins uses the branch name as `BRANCH_NAME`; `main`
+publishes tags like `1.12` and `dev` publishes `1.12-dev`.
+
 If you keep these values in a local `.env.jenkins` file, export them when
 sourcing it so child processes can read them:
 
@@ -188,8 +203,7 @@ URL or a suitable tunnel/reverse proxy. Configure push events for the webhook.
 
 ## Jobs and Script Paths
 
-The script creates one job for each entry in its `PIPELINES` list. Each job is a
-Pipeline using **Pipeline script from SCM**, the shared GitHub repository and
-credential, and the listed Script Path. The path is relative to the repository
-root. To add or remove a module pipeline, update that list and add or remove the
+`create-pipelines.sh` creates the retained single-branch jobs. The Groovy script
+creates their Multibranch equivalents from the same module Jenkinsfile paths.
+To add or remove a module pipeline, update both lists and add or remove the
 corresponding module `Jenkinsfile`.
