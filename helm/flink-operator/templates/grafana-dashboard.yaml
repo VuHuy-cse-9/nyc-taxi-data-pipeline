@@ -1,0 +1,76 @@
+{{- if and .Values.monitoring.enabled .Values.monitoring.grafanaDashboard.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: taxi-flink-overview-dashboard
+  namespace: {{ .Values.monitoring.grafanaDashboard.namespace }}
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: nyc-taxi-streaming
+data:
+  taxi-flink-overview.json: |-
+    {
+      "annotations": {"list": []},
+      "editable": true,
+      "graphTooltip": 0,
+      "panels": [
+        {
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "id": 1,
+          "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+          "targets": [{"expr": "sum(flink_taskmanager_job_task_numRecordsInPerSecond) by (job_name)", "legendFormat": "{{ "{{job_name}}" }}", "refId": "A"}],
+          "title": "Records In per Second",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "id": 2,
+          "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+          "targets": [{"expr": "sum(flink_taskmanager_job_task_numRecordsOutPerSecond) by (job_name)", "legendFormat": "{{ "{{job_name}}" }}", "refId": "A"}],
+          "title": "Records Out per Second",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "gridPos": {"h": 5, "w": 8, "x": 0, "y": 8},
+          "id": 3,
+          "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"},
+          "targets": [{"expr": "sum(flink_k8soperator_namespace_Lifecycle_State_STABLE_Count{resourcetype=\"FlinkDeployment\"})", "refId": "A"}],
+          "title": "Stable Flink Deployments",
+          "type": "stat"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+          "gridPos": {"h": 5, "w": 8, "x": 8, "y": 8},
+          "id": 4,
+          "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"},
+          "targets": [{"expr": "sum(flink_k8soperator_namespace_Lifecycle_State_FAILED_Count{resourcetype=\"FlinkDeployment\"})", "refId": "A"}],
+          "title": "Failed Flink Deployments",
+          "type": "stat"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []},
+          "gridPos": {"h": 5, "w": 8, "x": 16, "y": 8},
+          "id": 5,
+          "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "auto"},
+          "targets": [{"expr": "sum(flink_taskmanager_Status_JVM_Memory_Heap_Used) by (job_name)", "legendFormat": "{{ "{{job_name}}" }}", "refId": "A"}],
+          "title": "TaskManager JVM Heap Used",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "tags": ["flink", "streaming"],
+      "time": {"from": "now-1h", "to": "now"},
+      "title": "NYC Taxi Flink Overview",
+      "uid": "nyc-taxi-flink-overview",
+      "version": 1
+    }
+{{- end }}

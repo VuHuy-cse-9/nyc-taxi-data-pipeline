@@ -19,6 +19,8 @@ spec:
     restart-strategy.exponential-delay.backoff-multiplier: {{ $.Values.flink.restartStrategy.backoffMultiplier | quote }}
     restart-strategy.exponential-delay.reset-backoff-threshold: {{ $.Values.flink.restartStrategy.resetBackoffThreshold | quote }}
     restart-strategy.exponential-delay.jitter-factor: {{ $.Values.flink.restartStrategy.jitterFactor | quote }}
+    metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+    metrics.reporter.prom.port: {{ $.Values.monitoring.flinkPort | quote }}
   restartNonce: {{ $.Values.flink.restartNonce }}
   podTemplate:
     spec:
@@ -26,6 +28,10 @@ spec:
         - name: harbor-image-pull
       containers:
         - name: flink-main-container
+          ports:
+            - name: metrics
+              containerPort: {{ $.Values.monitoring.flinkPort }}
+              protocol: TCP
           env:
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: {{ $.Values.flink.kafkaBootstrapServers | quote }}

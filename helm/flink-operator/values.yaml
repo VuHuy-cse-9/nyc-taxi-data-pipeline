@@ -3,6 +3,24 @@ flink-kubernetes-operator:
     tag: "1.16.0"
   webhook:
     create: false
+  metrics:
+    port: 9999
+  defaultConfiguration:
+    flink-conf.yaml: |+
+      kubernetes.operator.metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+      kubernetes.operator.metrics.reporter.prom.port: 9999
+      kubernetes.operator.reconcile.interval: 15 s
+      kubernetes.operator.observer.progress-check.interval: 5 s
+
+monitoring:
+  enabled: true
+  prometheusRelease: prometheus-stack
+  scrapeInterval: 30s
+  operatorPort: 9999
+  flinkPort: 9249
+  grafanaDashboard:
+    enabled: true
+    namespace: monitoring
 
 flink:
   image: 192.168.2.21:5000/nyc-data-platform/online-flink-k8s:1.2
