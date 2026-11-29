@@ -14,6 +14,8 @@ variants launch batch work in the Harbor batch-processor image with
   release.
 - k3d's `local-path` StorageClass and the `nginx` IngressClass are available.
 - The `airflow-kubernetes-dags` ConfigMap exists in the `airflow` namespace.
+- The ConfigMap includes `feast_materialization_pod_dag.py`, and the Airflow
+  pods mount it into the DAG folder. It materializes Feast data hourly.
 - Create a registry pull secret named `harbor-image-pull` in the `airflow`
   namespace. This matches the Harbor endpoint used by the Jenkins k3d setup:
   `192.168.2.21:5000`. The same secret is used by batch task pods.
@@ -25,11 +27,16 @@ variants launch batch work in the Harbor batch-processor image with
   `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. `SPARK_REMOTE` must point to the
   Compose Spark Connect endpoint as reachable from Kubernetes; the Compose-only
   hostname `spark-connect` will not resolve in the cluster.
+- A `feast-runtime-credentials` Secret must exist in `airflow` so the Feast
+  materialization task pod can read PostgreSQL credentials and the registry
+  URL. Create or refresh it with
+  `python3 helm/feast-api/scripts/sync-runtime-secret.py`.
 
 The Compose DAGs use `DockerOperator` and remain in the original DAG directory.
 The k3d deployment mounts `dags/kubernetes` from the local
 `airflow-kubernetes-dags` ConfigMap, so it loads the pod-based variants without
-Git credentials. Refresh the ConfigMap after changing these files. For a
+Git credentials. Refresh the ConfigMap after changing these files and update
+the chart values if a new file needs a dedicated subPath mount. For a
 continuously synced deployment, configure git-sync with a Kubernetes Secret for
 the private repository credentials.
 

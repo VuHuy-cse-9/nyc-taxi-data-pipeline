@@ -33,9 +33,9 @@ def build_feast_env():
 
 with DAG(
     dag_id="feast_materialization_dag",
-    description="Incrementally materialize Feast features into Redis every minute",
+    description="Incrementally materialize Feast features into Redis hourly",
     start_date=datetime(2025, 1, 1),
-    schedule="* * * * *",
+    schedule="@hourly",
     catchup=False,
     max_active_runs=1,
     default_args={
@@ -51,7 +51,10 @@ with DAG(
         container_name="feast_materialize_{{ ts_nodash }}",
         api_version="auto",
         auto_remove="force",
-        command="feast materialize-incremental '{{ data_interval_end }}'",
+        command=(
+            "feast materialize-incremental "
+            "'{{ data_interval_end | default(macros.datetime.utcnow(), true) }}'"
+        ),
         environment=build_feast_env(),
         docker_url="unix://var/run/docker.sock",
         network_mode="doan_nyc_network",
