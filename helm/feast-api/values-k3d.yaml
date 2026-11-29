@@ -1,0 +1,42 @@
+# Cluster-specific Feast API configuration. Runtime database credentials are
+# supplied by the untracked feast-runtime-credentials Secret in this namespace.
+image:
+  repository: 192.168.2.21:5000/nyc-data-platform/development-feature-store
+  tag: "1.12"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets:
+  - name: harbor-image-pull
+
+env:
+  FEAST_REPO_PATH: /app/feature_repo
+  FEAST_PROJECT: nyc_taxi
+  FEAST_PROVIDER: local
+  FEAST_REGISTRY_TYPE: sql
+  FEAST_OFFLINE_STORE_TYPE: postgres
+  DATAMART_ENDPOINT: datamart-postgres.data-platform.svc.cluster.local
+  DATAMART_PORT: "5432"
+  DATAMART_SCHEMA: public
+  DATAMART_SSLMODE: disable
+  FEAST_ONLINE_STORE_TYPE: redis
+  FEAST_ONLINE_STORE: feast-redis.feature-store.svc.cluster.local:6379
+  FEAST_KEY_TTL_SECONDS: "31536000"
+
+envFrom:
+  - secretRef:
+      name: feast-runtime-credentials
+
+applyFeatures:
+  enabled: true
+
+ingress:
+  enabled: true
+  className: nginx
+  online:
+    host: feast-online.localhost.com
+    path: /
+    pathType: Prefix
+  offline:
+    host: feast-offline.localhost.com
+    path: /
+    pathType: Prefix

@@ -101,13 +101,24 @@ Requests and limits are initial development-cluster estimates, not copied from
 Compose because Compose specifies no resource limits. They are intentionally
 small for the single-broker project setup; benchmark under the expected
 ingestion and Control Center load and increase them if JVM memory or CPU
-pressure appears. CFK's init container has its own operator-defined resource
-allocation. ZooKeeper gets 2Gi each for data and logs, Kafka 10Gi, and Control
-Center 2Gi. Control Center is tuned for this development workload with a 1Gi
-JVM heap, a 1500Mi request, and a 3Gi limit; review these values against actual
-load before production. Schema Registry and Connect keep durable state in Kafka
-and do not receive PVCs. This is not a production HA topology: one ZooKeeper, one broker,
-one Connect worker, local-path disks, and replication factor one provide no
+pressure appears. Current JVM and container memory settings are:
+
+| Service | JVM `Xms` / `Xmx` | Request | Limit |
+| --- | --- | --- | --- |
+| Kafka | 768 / 768 MiB | 1536 MiB | 3 GiB |
+| Kafka Connect | 512 / 768 MiB | 1280 MiB | 2 GiB |
+| Debezium Connect | 512 / 768 MiB | 1280 MiB | 2 GiB |
+| Control Center | 512 / 768 MiB | 1280 MiB | 2560 MiB |
+| Schema Registry | 256 / 384 MiB | 384 MiB | 768 MiB |
+| ZooKeeper | 256 / 384 MiB | 384 MiB | 768 MiB |
+
+These reduced heaps target the current local development workload. Increase
+them if snapshots, connector counts, retained metrics, or throughput grow.
+CFK's init container has its own operator-defined resource allocation.
+ZooKeeper gets 2Gi each for data and logs, Kafka 10Gi, and Control Center 2Gi.
+Schema Registry and Connect keep durable state in Kafka and do not receive
+PVCs. This is not a production HA topology: one ZooKeeper, one broker, one
+Connect worker, local-path disks, and replication factor one provide no
 node-level resilience.
 
 To add the existing Debezium plugins to the CFK-compatible worker image, run

@@ -1,0 +1,65 @@
+from datetime import datetime
+
+from airflow import DAG
+from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
+from kubernetes.client import models as k8s
+
+
+IMAGE = "192.168.2.21:5000/nyc-data-platform/development-feature-store:1.12"
+PULL_SECRET = "harbor-image-pull"
+RUNTIME_SECRET = "feast-runtime-credentials"
+
+
+with DAG(
+    dag_id="feast_materialization_dag",
+    description="Incrementally materialize PostgreSQL features into Redis hourly",
+    start_date=datetime(2025, 1, 1),
+    schedule="@hourly",
+    catchup=False,
+    max_active_runs=1,
+    default_args={
+        "owner": "airflow",
+        "depends_on_past": False,
+        "retries": 2,
+    },
+    tags=["feast", "feature-store", "materialization", "kubernetes"],
+) as dag:
+    materialize_features = KubernetesPodOperator(
+        task_id="materialize_features_incrementally",
+        name="feast-materialize",
+        namespace="airflow",
+        image=IMAGE,
+        cmds=["feast"],
+        arguments=[
+            "materialize-incremental",
+            "{{ data_interval_end | default(macros.datetime.utcnow(), true) }}",
+        ],
+        env_vars={
+            "FEAST_REPO_PATH": "/app/feature_repo",
+            "FEAST_PROJECT": "nyc_taxi",
+            "FEAST_PROVIDER": "local",
+            "FEAST_REGISTRY_TYPE": "sql",
+            "FEAST_OFFLINE_STORE_TYPE": "postgres",
+            "DATAMART_ENDPOINT": "datamart-postgres.data-platform.svc.cluster.local",
+            "DATAMART_PORT": "5432",
+            "DATAMART_SCHEMA": "public",
+            "DATAMART_SSLMODE": "disable",
+            "FEAST_ONLINE_STORE_TYPE": "redis",
+            "FEAST_ONLINE_STORE": "feast-redis.feature-store.svc.cluster.local:6379",
+            "FEAST_KEY_TTL_SECONDS": "31536000",
+        },
+        env_from=[
+            k8s.V1EnvFromSource(
+                secret_ref=k8s.V1SecretEnvSource(name=RUNTIME_SECRET)
+            )
+        ],
+        image_pull_policy="IfNotPresent",
+        image_pull_secrets=[k8s.V1LocalObjectReference(name=PULL_SECRET)],
+        get_logs=True,
+        do_xcom_push=False,
+        on_finish_action="delete_pod",
+        container_resources=k8s.V1ResourceRequirements(
+            requests={"cpu": "250m", "memory": "512Mi"},
+            limits={"cpu": "1", "memory": "2Gi"},
+        ),
+    )

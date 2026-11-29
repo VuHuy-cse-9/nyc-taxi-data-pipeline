@@ -118,8 +118,13 @@ only credential IDs, which tell Jenkins which stored credentials to use.
 The `nyc-data-platform` folder contains the existing single-branch jobs and
 branch-aware jobs named `<pipeline>-branches`. Each branch-aware job discovers
 only `main` and `dev`. Jenkins sets `BRANCH_NAME` for each branch job, which the
-Jenkinsfiles use for checkout and to restrict Kubernetes CD to `main`. CI image
-tags from `dev` end in `-dev`, keeping them separate from `main` tags.
+Jenkinsfiles use for checkout and branch-specific CD. The Feast API CD stage is
+enabled on `dev`; Flink CD remains gated to `main`. CI image tags from `dev` end
+in `-dev`, keeping them separate from `main` tags.
+Jenkins creates a branch job only when that branch contains the configured
+module Jenkinsfile. At present, `main` has the older repository layout and no
+module Jenkinsfiles, so only `dev` branch jobs are created until those pipeline
+files are added to `main`.
 
 After running `create-pipelines.sh`, open **Manage Jenkins → Script Console**,
 paste the contents of `src/jenkins/configure-multibranch-jobs.groovy`, and run
@@ -132,10 +137,10 @@ The default folder properties are:
 | Property | Default value |
 | --- | --- |
 | `GITHUB_CREDENTIALS_ID` | `github-dataplatform-personal-access-token` |
-| `GITHUB_BRANCH` | `main` (used by the retained single-branch jobs) |
+| `GITHUB_BRANCH` | `dev` (used by the retained single-branch jobs) |
 | `HARBOR_CREDENTIALS_ID` | `nyc-data-platform-harbor-access-token` |
-| `HARBOR_REGISTRY_URL` | `http://localhost:5000` |
-| `HARBOR_IMAGE` | `localhost:5000/nyc-data-platform` |
+| `HARBOR_REGISTRY_URL` | `http://192.168.2.21:5000` |
+| `HARBOR_IMAGE` | `192.168.2.21:5000/nyc-data-platform` |
 
 Each module Jenkinsfile enables `withFolderProperties()` and reads these values
 from `env`. Branch-aware jobs override `GITHUB_BRANCH` with `BRANCH_NAME` when
@@ -153,10 +158,10 @@ running the script. For example:
 
 ```bash
 export GITHUB_CREDENTIALS_ID='github-dataplatform-personal-access-token'
-export GITHUB_BRANCH='main'
+export GITHUB_BRANCH='dev'
 export HARBOR_CREDENTIALS_ID='nyc-data-platform-harbor-access-token'
-export HARBOR_REGISTRY_URL='http://localhost:5000'
-export HARBOR_IMAGE='localhost:5000/nyc-data-platform'
+export HARBOR_REGISTRY_URL='http://192.168.2.21:5000'
+export HARBOR_IMAGE='192.168.2.21:5000/nyc-data-platform'
 ```
 
 Set the Jenkins API connection values in the current shell, then run the script
@@ -172,7 +177,9 @@ export JENKINS_USER_TIMEZONE='Asia/Ho_Chi_Minh'
 ```
 
 For Multibranch jobs, Jenkins uses the branch name as `BRANCH_NAME`; `main`
-publishes tags like `1.12` and `dev` publishes `1.12-dev`.
+publishes tags like `1.12` and `dev` publishes `1.12-dev`. Rerunning
+`create-pipelines.sh` updates existing single-branch jobs to the selected
+`GITHUB_BRANCH` instead of leaving their prior SCM branch unchanged.
 
 If you keep these values in a local `.env.jenkins` file, export them when
 sourcing it so child processes can read them:

@@ -22,6 +22,10 @@ env:
   FEAST_ONLINE_STORE: feast-redis:6379
   FEAST_KEY_TTL_SECONDS: "31536000"
 envFrom: []
+applyFeatures:
+  enabled: false
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
 online:
   port: 6566
   service:

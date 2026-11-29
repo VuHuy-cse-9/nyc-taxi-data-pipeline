@@ -3,39 +3,34 @@
 This local chart deploys Feast online and offline API services. Read `README.md`
 for service ports, ingress hosts, and the required backing services.
 
-The chart is not in the active Helm releases on the local cluster. It does not
-create the Feast registry, Redis online store, or datamart PostgreSQL; ensure
-those are running and reachable from Kubernetes before deploying.
+The chart does not create the Feast registry or datamart PostgreSQL. The local
+k3d profile deploys Redis separately with `helm/redis`. Ensure PostgreSQL,
+Redis, the runtime Secret, and the Harbor pull Secret are ready before
+upgrading the Feast release.
 
 ## Configure and deploy
 
 Use context `k3d-data-platform-cluster`, namespace `feature-store`, the Harbor
-endpoint `192.168.2.21:5000`, and the existing `nginx` IngressClass. Set the
-Harbor image, ingress hosts, Feast registry, online store, and datamart settings
-in `values.yaml` or a separate untracked override. For the local k3d mapping,
-use `feast-online.localhost` and `feast-offline.localhost`; the host port is
-8080. In-cluster API ports are 6566 (online) and 8815 (offline).
+endpoint `192.168.2.21:5000`, and the existing `nginx` IngressClass. Configure
+the local profile in `values-k3d.yaml`. For local ingress, use
+`feast-online.localhost.com` and `feast-offline.localhost.com`; the host port
+is 8080. In-cluster API ports are 6566 (online) and 8815 (offline).
 Provide passwords through Kubernetes Secrets (`envFrom`), not Helm values.
-Ensure Redis, registry storage, datamart, and image-pull credentials are
-reachable before starting the pods.
+The optional pre-upgrade hook runs `feast apply` using the same image and
+runtime Secret before rolling out the API pods.
 
 ```bash
 kubectl config current-context
 kubectl get ingressclass nginx
 helm upgrade --install feast-api ./helm/feast-api \
   --namespace feature-store --create-namespace \
-  -f helm/feast-api/values.yaml \
-  --set image.repository=192.168.2.21:5000/nyc-data-platform/feast-feature-server \
-  --set image.tag=VERSION \
-  --set ingress.className=nginx \
-  --set ingress.online.host=feast-online.localhost \
-  --set ingress.offline.host=feast-offline.localhost \
+  -f helm/feast-api/values-k3d.yaml \
   --wait --timeout 10m
 ```
 
-Create `harbor-image-pull` and the referenced runtime Secrets in `feature-store`
-before applying the release. Use the real Harbor tag and any additional
-environment settings required by the installed Feast registry and stores.
+Create `harbor-image-pull` and `feast-runtime-credentials` in `feature-store`
+before applying the release. The runtime Secret contains `FEAST_REGISTRY_URL`,
+`DATAMART_DB`, `DATAMART_USER`, and `DATAMART_PASSWORD`.
 
 ## Inspect
 

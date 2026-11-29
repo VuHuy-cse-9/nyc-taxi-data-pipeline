@@ -2,7 +2,9 @@
 
 This chart deploys the Feast online API (`feast serve`, port 6566) and offline
 API (`feast serve_offline`, port 8815) from the same image. It creates a
-ClusterIP Service per API and an Ingress with a separate host for each.
+ClusterIP Service per API and an Ingress with a separate host for each. The
+chart can run `feast apply` as a pre-install/pre-upgrade hook to initialize the
+SQL registry before the APIs start.
 Online API Prometheus metrics are enabled by default on port 8000 at
 `/metrics`. The online Service exposes this named `metrics` port. Pod scrape
 annotations are included for annotation-based Prometheus discovery.
@@ -14,13 +16,21 @@ under `metrics.serviceMonitor.additionalLabels`.
 
 ## Configure and install
 
-Set `image.repository` and `image.tag` to the image in your Harbor project.
-If Harbor requires authentication, create an image pull secret in the target
-namespace and list it under `imagePullSecrets`. Set `FEAST_REGISTRY_URL` and
-`DATAMART_DB` / `DATAMART_USER` in `env`; provide `DATAMART_PASSWORD` through
-`envFrom` using a Kubernetes Secret. Configure `FEAST_ONLINE_STORE` to the
-Redis service reachable from the cluster. The registry, Redis, and datamart
-must already be available to the pods.
+The chart does not deploy PostgreSQL. In the local k3d environment, it uses the
+existing `datamart-postgres` service and a separate Redis release. Install Redis
+first, then sync the PostgreSQL credentials into the Feast and Airflow
+namespaces without putting the values in Helm:
+
+```bash
+helm upgrade --install feast-redis ./helm/redis \
+  --namespace feature-store --create-namespace --wait
+python3 helm/feast-api/scripts/sync-runtime-secret.py
+```
+
+The script creates `feast-runtime-credentials` in `feature-store` and `airflow`
+from the `datamart-postgres-auth` Secret. It builds the Feast SQL registry URL
+using the existing datamart database credentials. For another cluster, pass
+the source secret, namespace, and PostgreSQL service host to the script.
 
 Set `ingress.className` to the installed controller's ingress class and set
 the online and offline hosts to DNS names that resolve to the controller:
@@ -28,14 +38,14 @@ the online and offline hosts to DNS names that resolve to the controller:
 ```bash
 helm upgrade --install feast-api ./helm/feast-api \
   --namespace feature-store --create-namespace \
-  --set image.repository=harbor.example.com/feature-store/feast-feature-server \
-  --set image.tag=latest \
-  --set ingress.className=nginx
+  -f helm/feast-api/values-k3d.yaml \
+  --wait --timeout 10m
 ```
 
-The default ingress hosts are `feast-online.localhost.com` and
-`feast-offline.localhost.com`. Override them when installing if your DNS names
-differ.
+The k3d profile uses the Harbor image produced by the feature-store Jenkins
+job, the `harbor-image-pull` Secret, the existing PostgreSQL service, and the
+`feast-redis` ClusterIP service. Its ingress hosts are
+`feast-online.localhost.com` and `feast-offline.localhost.com`.
 
 In-cluster clients can use the Services directly:
 
@@ -45,3 +55,13 @@ In-cluster clients can use the Services directly:
 Ingress hosts route to the same backends for clients outside the cluster.
 For SDK clients, use the full `http://` URL for the online server and the
 offline host and port in the Feast remote offline-store configuration.
+
+The Airflow `feast_materialization_dag` runs `feast materialize-incremental`
+hourly. Its Kubernetes task pod uses the same Feast image and runtime Secret to
+read the datamart and write online features to Redis.
+
+For an initial load of historical rows older than the FeatureView TTL, run a
+one-time `feast materialize START END` job with the same image, Feast
+configuration, and `feast-runtime-credentials` Secret. Incremental runs only
+cover the current TTL window. This cluster's existing October–November 2025
+rows were backfilled once; Redis now contains those online feature keys.

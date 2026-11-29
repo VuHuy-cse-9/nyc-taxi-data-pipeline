@@ -1,10 +1,10 @@
 import com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger
 import jenkins.scm.impl.trait.WildcardSCMHeadFilterTrait
 import jenkins.branch.BranchSource
-import org.jenkinsci.plugins.github_branch_source.BranchDiscoveryTrait
-import org.jenkinsci.plugins.github_branch_source.GitHubSCMSource
 import org.jenkinsci.plugins.workflow.multibranch.WorkflowBranchProjectFactory
 import org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject
+import jenkins.plugins.git.GitSCMSource
+import jenkins.plugins.git.traits.BranchDiscoveryTrait
 import jenkins.model.Jenkins
 
 def folder = Jenkins.get().getItemByFullName('nyc-data-platform')
@@ -26,8 +26,7 @@ def pipelines = [
     'online-flink-job-init': 'src/online_pipeline/stream_engine/Jenkinsfile',
 ]
 
-def repoOwner = 'VuHuy-cse-9'
-def repository = 'nyc-taxi-data-pipeline'
+def repositoryUrl = 'https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git'
 def credentialsId = 'github-dataplatform-personal-access-token'
 
 pipelines.each { jobName, scriptPath ->
@@ -37,11 +36,11 @@ pipelines.each { jobName, scriptPath ->
         project = folder.createProject(WorkflowMultiBranchProject, branchJobName)
     }
 
-    def source = new GitHubSCMSource(repoOwner, repository, null, false)
+    def source = new GitSCMSource(repositoryUrl)
     source.setId(UUID.randomUUID().toString())
     source.setCredentialsId(credentialsId)
     source.setTraits([
-        new BranchDiscoveryTrait(true, false),
+        new BranchDiscoveryTrait(),
         new WildcardSCMHeadFilterTrait('main dev', '')
     ])
 
