@@ -5,7 +5,7 @@ from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperato
 from kubernetes.client import models as k8s
 
 
-IMAGE = "192.168.2.21:5000/nyc-data-platform/development-feature-store:1.12"
+IMAGE = "192.168.2.21:5000/nyc-data-platform/development-feature-store:dev"
 PULL_SECRET = "harbor-image-pull"
 RUNTIME_SECRET = "feast-runtime-credentials"
 
@@ -53,7 +53,7 @@ with DAG(
                 secret_ref=k8s.V1SecretEnvSource(name=RUNTIME_SECRET)
             )
         ],
-        image_pull_policy="IfNotPresent",
+        image_pull_policy="Always",
         image_pull_secrets=[k8s.V1LocalObjectReference(name=PULL_SECRET)],
         get_logs=True,
         do_xcom_push=False,

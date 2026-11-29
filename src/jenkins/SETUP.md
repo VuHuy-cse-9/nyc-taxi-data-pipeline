@@ -119,8 +119,11 @@ The `nyc-data-platform` folder contains the existing single-branch jobs and
 branch-aware jobs named `<pipeline>-branches`. Each branch-aware job discovers
 only `main` and `dev`. Jenkins sets `BRANCH_NAME` for each branch job, which the
 Jenkinsfiles use for checkout and branch-specific CD. The Feast API CD stage is
-enabled on `dev`; Flink CD remains gated to `main`. CI image tags from `dev` end
-in `-dev`, keeping them separate from `main` tags.
+enabled only on the Multibranch `dev` job; the retained single-branch job can
+build and publish versioned images but cannot deploy. Flink CD remains gated to
+`main`. The feature-store `dev` branch also publishes the shared `dev` image
+tag used by both the Feast API and Airflow materializer; versioned CI tags
+remain available for traceability.
 Jenkins creates a branch job only when that branch contains the configured
 module Jenkinsfile. At present, `main` has the older repository layout and no
 module Jenkinsfiles, so only `dev` branch jobs are created until those pipeline
@@ -177,7 +180,10 @@ export JENKINS_USER_TIMEZONE='Asia/Ho_Chi_Minh'
 ```
 
 For Multibranch jobs, Jenkins uses the branch name as `BRANCH_NAME`; `main`
-publishes tags like `1.12` and `dev` publishes `1.12-dev`. Rerunning
+publishes tags like `1.12` and `dev` publishes versioned tags like `1.12-dev`.
+The feature-store Multibranch `dev` job additionally updates the shared `dev`
+tag before deploying Feast API, so Airflow and the API pull the same image.
+Rerunning
 `create-pipelines.sh` updates existing single-branch jobs to the selected
 `GITHUB_BRANCH` instead of leaving their prior SCM branch unchanged.
 

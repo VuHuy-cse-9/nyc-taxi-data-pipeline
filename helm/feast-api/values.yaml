@@ -4,6 +4,7 @@ image:
   repository: feast-feature-server
   tag: latest
   pullPolicy: IfNotPresent
+rolloutId: ""
 imagePullSecrets: []
 replicaCount:
   online: 1
