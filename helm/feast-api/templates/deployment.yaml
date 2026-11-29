@@ -20,11 +20,16 @@ spec:
         app.kubernetes.io/name: {{ include "feast-api.name" $root }}
         app.kubernetes.io/instance: {{ $root.Release.Name }}
         app.kubernetes.io/component: {{ $name }}
-      {{- if and (eq $name "online") $root.Values.metrics.enabled }}
+      {{- if or $root.Values.rolloutId (and (eq $name "online") $root.Values.metrics.enabled) }}
       annotations:
+        {{- if $root.Values.rolloutId }}
+        feast.dev/rollout-id: {{ $root.Values.rolloutId | quote }}
+        {{- end }}
+        {{- if and (eq $name "online") $root.Values.metrics.enabled }}
         prometheus.io/scrape: "true"
         prometheus.io/path: /metrics
         prometheus.io/port: {{ $root.Values.metrics.port | quote }}
+        {{- end }}
       {{- end }}
     spec:
       {{- with $root.Values.imagePullSecrets }}

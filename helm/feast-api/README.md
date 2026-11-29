@@ -30,7 +30,14 @@ python3 helm/feast-api/scripts/sync-runtime-secret.py
 The script creates `feast-runtime-credentials` in `feature-store` and `airflow`
 from the `datamart-postgres-auth` Secret. It builds the Feast SQL registry URL
 using the existing datamart database credentials. For another cluster, pass
-the source secret, namespace, and PostgreSQL service host to the script.
+the source secret, namespace, and PostgreSQL service host to the script. Both
+target namespaces must exist for the default command. On a fresh cluster where
+Airflow is not installed yet, sync only the API Secret with:
+
+```bash
+python3 helm/feast-api/scripts/sync-runtime-secret.py \
+  --target-namespaces feature-store
+```
 
 Set `ingress.className` to the installed controller's ingress class and set
 the online and offline hosts to DNS names that resolve to the controller:
@@ -42,9 +49,10 @@ helm upgrade --install feast-api ./helm/feast-api \
   --wait --timeout 10m
 ```
 
-The k3d profile uses the Harbor image produced by the feature-store Jenkins
-job, the `harbor-image-pull` Secret, the existing PostgreSQL service, and the
-`feast-redis` ClusterIP service. Its ingress hosts are
+The k3d profile uses the Harbor `dev` image tag produced by the feature-store
+Jenkins multibranch job, the `harbor-image-pull` Secret, the existing
+PostgreSQL service, and the `feast-redis` ClusterIP service. The Airflow
+materializer uses this same image tag. Its ingress hosts are
 `feast-online.localhost.com` and `feast-offline.localhost.com`.
 
 In-cluster clients can use the Services directly:

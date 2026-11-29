@@ -52,6 +52,11 @@ pipeline {
                             '-f src/development/feature_store/Dockerfile .'
                         )
                         image.push()
+                        // The dev multibranch job publishes the shared release tag
+                        // consumed by both the Feast API and Airflow materializer.
+                        if (env.BRANCH_NAME == 'dev') {
+                            image.push('dev')
+                        }
                     }
                 }
             }
@@ -61,7 +66,9 @@ pipeline {
             when {
                 allOf {
                     expression {
-                        (env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main') == 'dev'
+                        // Only the Multibranch dev job owns deployment. The retained
+                        // single-branch job may still build and publish version tags.
+                        env.BRANCH_NAME == 'dev'
                     }
                     expression {
                         def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
@@ -82,7 +89,8 @@ pipeline {
                       --values helm/feast-api/values.yaml \\
                       --values helm/feast-api/values-k3d.yaml \\
                       --set-string image.repository=${env.HARBOR_IMAGE}/development-feature-store \\
-                      --set-string image.tag=1.${env.BUILD_NUMBER}${env.BRANCH_NAME == 'dev' ? '-dev' : ''} \\
+                      --set-string image.tag=dev \\
+                      --set-string rolloutId=${env.BUILD_NUMBER} \\
                       --set imagePullSecrets[0].name=harbor-image-pull \\
                       --atomic --wait --timeout 10m
                 """

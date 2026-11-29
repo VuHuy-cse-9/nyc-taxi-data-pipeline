@@ -2,8 +2,8 @@
 # supplied by the untracked feast-runtime-credentials Secret in this namespace.
 image:
   repository: 192.168.2.21:5000/nyc-data-platform/development-feature-store
-  tag: "1.12"
-  pullPolicy: IfNotPresent
+  tag: dev
+  pullPolicy: Always
 
 imagePullSecrets:
   - name: harbor-image-pull
