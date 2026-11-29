@@ -1,4 +1,8 @@
 flink-kubernetes-operator:
+  # Keep operator RBAC namespaced so Jenkins can upgrade Flink jobs without
+  # cluster-wide ClusterRole/ClusterRoleBinding permissions.
+  watchNamespaces:
+    - flink
   image:
     tag: "1.16.0"
   webhook:
