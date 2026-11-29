@@ -21,11 +21,15 @@ services:
       - doan_nyc_network
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro
 
   spark-worker:
     image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
     cpus: 3.0
     mem_limit: 5g
+    ports:
+      - "18082:8081"
     environment:
       MODE: "worker"
       SPARK_WORKER_CORES: "4"
@@ -40,6 +44,8 @@ services:
       - spark-master
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro
 
   spark-connect:
     image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
@@ -67,3 +73,5 @@ services:
       - spark-worker
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro
