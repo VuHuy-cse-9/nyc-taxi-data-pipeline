@@ -1,0 +1,25 @@
+# Scrape Spark Compose services published on the Docker host. Prometheus runs
+# in k3d, so use the k3d Docker network gateway rather than pod-local localhost.
+prometheus:
+  prometheusSpec:
+    additionalScrapeConfigs:
+      - job_name: spark-master
+        scrape_interval: 30s
+        metrics_path: /metrics/master/prometheus/
+        static_configs:
+          - targets: ["172.18.0.1:18081"]
+      - job_name: spark-applications
+        scrape_interval: 30s
+        metrics_path: /metrics/applications/prometheus/
+        static_configs:
+          - targets: ["172.18.0.1:18081"]
+      - job_name: spark-worker
+        scrape_interval: 30s
+        metrics_path: /metrics/prometheus/
+        static_configs:
+          - targets: ["172.18.0.1:18082"]
+      - job_name: spark-connect-driver
+        scrape_interval: 30s
+        metrics_path: /metrics/prometheus/
+        static_configs:
+          - targets: ["172.18.0.1:14040"]

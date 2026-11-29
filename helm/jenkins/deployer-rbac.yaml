@@ -1,13 +1,7 @@
-# Deployment identity used by Kubernetes-backed Jenkins build agents.
+# Deployment permissions for the chart-managed Jenkins deployer service account.
 # Apply this after creating the target namespaces. The ClusterRole is bound
 # only inside namespaces that contain application releases; it does not grant
 # access to cluster-scoped resources such as CRDs, Nodes, or namespaces.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: jenkins-deployer
-  namespace: jenkins
----
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -22,9 +16,18 @@ rules:
       - serviceaccounts
       - pods
       - persistentvolumeclaims
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/finalizers", "replicasets/finalizers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["extensions"]
+    resources: ["deployments", "ingresses"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["batch"]
     resources: ["jobs", "cronjobs"]
@@ -43,7 +46,25 @@ rules:
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   # The Flink application chart deploys these custom resources in namespace flink.
   - apiGroups: ["flink.apache.org"]
-    resources: ["flinkdeployments", "flinksessionjobs", "flinkbluegreendeployments", "flinkstatesnapshots"]
+    resources:
+      - flinkbluegreendeployments
+      - flinkbluegreendeployments/finalizers
+      - flinkdeployments
+      - flinkdeployments/finalizers
+      - flinksessionjobs
+      - flinksessionjobs/finalizers
+      - flinkstatesnapshots
+      - flinkstatesnapshots/finalizers
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["flink.apache.org"]
+    resources:
+      - flinkbluegreendeployments/status
+      - flinkdeployments/status
+      - flinksessionjobs/status
+      - flinkstatesnapshots/status
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
 ---
 # Keep deployment permissions limited to namespaces used by application releases.

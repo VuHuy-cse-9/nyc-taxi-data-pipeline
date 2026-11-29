@@ -45,6 +45,33 @@ outage or startup race does not permanently fail the job. Increment
 `flink.restartNonce` in `values.yaml` and run `helm upgrade` to explicitly
 restart all managed jobs.
 
+## Prometheus metrics and Grafana
+
+The chart exposes the operator's Prometheus metrics on port `9999` and each
+managed Flink JobManager and TaskManager on port `9249`. It creates a
+`taxi-flink-metrics` ServiceMonitor labeled `release: prometheus-stack`, which
+matches the Prometheus selector in this repository's kube-prometheus-stack
+release. The Flink image already includes the Prometheus reporter plugin.
+
+The chart also installs a Grafana dashboard ConfigMap in the `monitoring`
+namespace. The Grafana dashboard sidecar discovers it using the
+`grafana_dashboard: "1"` label. After upgrading the release, open
+`http://grafana.localhost:8080` and select **NYC Taxi Flink Overview**. It
+shows record input/output rates, stable/failed deployments, and TaskManager
+heap usage. Prometheus metrics are also available in Grafana Explore.
+
+Upgrade the release to turn on collection:
+
+```bash
+helm upgrade taxi-streaming helm/flink-operator \
+  --namespace flink --wait --timeout 10m
+kubectl get servicemonitor taxi-flink-metrics -n flink
+```
+
+Flink reporter settings apply when its JobManager and TaskManager processes
+start, so this upgrade rolls the managed jobs. The operator metrics reporter
+is configured separately from the reporters in each `FlinkDeployment`.
+
 The Flink Web UI is exposed by the `nginx` IngressClass at
 `http://flink.localhost:8080` on this k3d setup. The UI is the
 `online-taxi-features` application; each FlinkDeployment has its own cluster
