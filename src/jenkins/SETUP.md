@@ -120,6 +120,10 @@ branch-aware jobs named `<pipeline>-branches`. Each branch-aware job discovers
 only `main` and `dev`. Jenkins sets `BRANCH_NAME` for each branch job, which the
 Jenkinsfiles use for checkout and to restrict Kubernetes CD to `main`. CI image
 tags from `dev` end in `-dev`, keeping them separate from `main` tags.
+Jenkins creates a branch job only when that branch contains the configured
+module Jenkinsfile. At present, `main` has the older repository layout and no
+module Jenkinsfiles, so only `dev` branch jobs are created until those pipeline
+files are added to `main`.
 
 After running `create-pipelines.sh`, open **Manage Jenkins → Script Console**,
 paste the contents of `src/jenkins/configure-multibranch-jobs.groovy`, and run
