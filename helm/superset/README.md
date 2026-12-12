@@ -3,8 +3,8 @@
 This release installs the upstream Apache Superset chart 0.22.8 with the
 project's Superset 6.0.0 image. It carries over the Compose metadata database,
 Trino connection, Python configuration, and dashboard provisioning. Metadata
-PostgreSQL and the StatsD exporter run in Kubernetes. Datamart PostgreSQL uses
-the `data-platform` service; Trino is reached at
+PostgreSQL and the StatsD exporter run in Kubernetes. Superset reads dashboard
+data through Trino, which reaches the datamart catalog. Trino is reached at
 `trino.trino.svc.cluster.local:8080`.
 
 The `superset` chart has no ServiceMonitor setting and Superset does not expose
@@ -15,13 +15,12 @@ a Prometheus endpoint by default. Superset's StatsD metrics are sent to a
 ## Deploy to the local cluster
 
 The deployment expects the `k3d-data-platform-cluster` context, `local-path`
-StorageClass, nginx IngressClass, the `data-platform/datamart-postgres`
-service, and Trino reachable at `192.168.2.21:10000` (override the Trino host
-and port in `values-k3d.yaml` when needed). Set real credentials in
-`src/development/dashboard/.env.runtime` and the datamart values in the
-repository root `.env`; the secret creation script reads those ignored files
-and does not put credential values in Helm release values.
-After changing either ignored env file, rerun the secret script and restart the
+StorageClass, nginx IngressClass, and Trino reachable at
+`192.168.2.21:10000` (override the Trino host and port in `values-k3d.yaml`
+when needed). Set Superset credentials in
+`src/development/dashboard/.env.runtime`; the secret creation script reads
+that ignored file and does not put credential values in Helm release values.
+After changing the ignored env file, rerun the secret script and restart the
 web deployment so the pods reload the updated secrets. After rebuilding the
 image with the same tag, import it and restart the deployment as well.
 

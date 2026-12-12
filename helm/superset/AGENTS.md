@@ -19,8 +19,9 @@ helm upgrade --install superset helm/superset -n superset --create-namespace \
   -f helm/superset/values-k3d.yaml --no-hooks --wait --timeout 15m
 ```
 
-The release uses an external Kubernetes datamart service and Trino on the host
-network. When either endpoint changes, update `values-k3d.yaml` and reapply.
+The release queries dashboard data through Trino. Trino accesses the datamart
+catalog, so Superset requires no direct datamart credentials or endpoint.
+When the Trino endpoint changes, update `values-k3d.yaml` and reapply.
 The chart's init hook is disabled; preserve the ordered initialization in the
 web container.
 

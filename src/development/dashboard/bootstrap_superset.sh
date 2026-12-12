@@ -3,21 +3,18 @@ set -eu
 
 until python - <<'PY'
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
+from trino.dbapi import connect
 
-url = URL.create(
-    "postgresql+psycopg2",
-    username=os.environ["DATAMART_USER"],
-    password=os.environ["DATAMART_PASSWORD"],
-    host=os.environ["DATAMART_HOST"],
-    port=int(os.environ["DATAMART_PORT"]),
-    database=os.environ["DATAMART_DB"],
+connection = connect(
+    host=os.environ["TRINO_HOST"],
+    port=int(os.environ["TRINO_PORT"]),
+    user=os.environ["TRINO_USERNAME"],
 )
-create_engine(url).connect().close()
+connection.cursor().execute("SELECT 1").fetchone()
+connection.close()
 PY
 do
-  echo "Waiting for datamart_db..."
+  echo "Waiting for Trino..."
   sleep 3
 done
 

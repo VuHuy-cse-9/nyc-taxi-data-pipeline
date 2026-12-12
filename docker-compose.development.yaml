@@ -80,14 +80,10 @@ services:
       SUPERSET_METADATA_DB_PORT: "5432"
       SUPERSET_METADATA_DB_NAME: superset
       SUPERSET_METADATA_DB_USER: superset
-      DATAMART_HOST: datamart_db
-      DATAMART_PORT: "5434"
-      DATAMART_DB: "${DATAMART_DB:?DATAMART_DB must be set}"
-      DATAMART_USER: "${DATAMART_USER:?DATAMART_USER must be set}"
-      DATAMART_PASSWORD: "${DATAMART_PASSWORD:?DATAMART_PASSWORD must be set}"
       TRINO_HOST: "${TRINO_HOST:-trino}"
       TRINO_PORT: "${TRINO_PORT:-8080}"
       TRINO_USERNAME: "${TRINO_USERNAME:-superset}"
+      TRINO_CATALOG: "${TRINO_CATALOG:-datamart}"
     ports:
       - "8089:8088"
     volumes:
@@ -98,6 +94,8 @@ services:
     depends_on:
       superset_db:
         condition: service_healthy
+      trino:
+        condition: service_started
     networks:
       - doan_nyc_network
     restart: unless-stopped

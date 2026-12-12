@@ -1,4 +1,4 @@
-"""Create the NYC Taxi datamart connection, dataset, charts, and dashboard."""
+"""Create the NYC Taxi Trino connection, datasets, charts, and dashboard."""
 
 from __future__ import annotations
 
@@ -18,14 +18,22 @@ ONLINE_TABLE_NAME = "online_feature"
 ONLINE_DATASET_NAME = "team_a_online_features_latest"
 ONLINE_REFRESH_SECONDS = 60
 ONLINE_FEATURE_SQL = """
-SELECT DISTINCT ON (pulocationid, taxi_type) *
-FROM (
-    -- The sink appends window updates; keep the most recently stored version.
-    SELECT DISTINCT ON (pulocationid, taxi_type, window_start, window_end) *
-    FROM public.online_feature
-    ORDER BY pulocationid, taxi_type, window_start, window_end, ctid DESC
-) AS deduplicated
-ORDER BY pulocationid, taxi_type, window_end DESC, window_start DESC
+WITH deduplicated_windows AS (
+    SELECT *, row_number() OVER (
+        PARTITION BY pulocationid, taxi_type, window_start, window_end
+        ORDER BY window_end DESC
+    ) AS window_rank
+    FROM datamart.public.online_feature
+), latest_windows AS (
+    SELECT * FROM deduplicated_windows WHERE window_rank = 1
+), latest_features AS (
+    SELECT *, row_number() OVER (
+    PARTITION BY pulocationid, taxi_type
+    ORDER BY window_end DESC, window_start DESC
+    ) AS feature_rank
+    FROM latest_windows
+)
+SELECT * FROM latest_features WHERE feature_rank = 1
 """
 
 
@@ -78,6 +86,16 @@ def get_or_create_database(database_model, database_name):
         database = database_model(database_name=database_name)
         db.session.add(database)
     return database
+
+
+def build_trino_uri():
+    return URL.create(
+        "trino",
+        username=os.environ["TRINO_USERNAME"],
+        host=os.environ["TRINO_HOST"],
+        port=int(os.environ["TRINO_PORT"]),
+        database=f"{os.environ.get('TRINO_CATALOG', 'datamart')}/public",
+    ).render_as_string(hide_password=False)
 
 
 def chart_definition(
@@ -570,32 +588,11 @@ def main():
 
         admin = ensure_admin(app)
 
-        uri = URL.create(
-            "postgresql+psycopg2",
-            username=os.environ["DATAMART_USER"],
-            password=os.environ["DATAMART_PASSWORD"],
-            host=os.environ["DATAMART_HOST"],
-            port=int(os.environ["DATAMART_PORT"]),
-            database=os.environ["DATAMART_DB"],
-        ).render_as_string(hide_password=False)
-
-        database = get_or_create_database(Database, "NYC Taxi Datamart")
-        database.sqlalchemy_uri = uri
+        database = get_or_create_database(Database, "Trino Query Engine")
+        database.sqlalchemy_uri = build_trino_uri()
         database.expose_in_sqllab = True
         database.allow_run_async = False
         database.allow_dml = False
-        db.session.commit()
-
-        trino_database = get_or_create_database(Database, "Trino Query Engine")
-        trino_database.sqlalchemy_uri = URL.create(
-            "trino",
-            username=os.environ["TRINO_USERNAME"],
-            host=os.environ["TRINO_HOST"],
-            port=int(os.environ["TRINO_PORT"]),
-        ).render_as_string(hide_password=False)
-        trino_database.expose_in_sqllab = True
-        trino_database.allow_run_async = False
-        trino_database.allow_dml = False
         db.session.commit()
 
         dataset = (
