@@ -16,9 +16,13 @@ upstream dependency templates under `charts/trino-1.40.0.tgz`.
   `src/development/trino/catalog/`.
 - Datamart uses the Kubernetes service
   `datamart-postgres.data-platform.svc.cluster.local:5432`.
-- MinIO, Hive Metastore, and Cassandra use the Docker host LAN address and
-  Compose-published ports in `values-k3d.yaml`. Update these when the host or
-  port mappings change. Do not use Compose-only DNS names from a Kubernetes pod.
+- The Hive Metastore runs in `data-platform` at
+  `hive-metastore.data-platform.svc.cluster.local:9083`. Deploy
+  `helm/hive-metastore` before Trino.
+- MinIO uses the `storage-lakehouse` Kubernetes service. Cassandra uses the
+  Docker host LAN address and its Compose-published port in `values-k3d.yaml`.
+  Update the Cassandra endpoint when the host or port changes. Do not use
+  Compose-only DNS names from a Kubernetes pod.
 - Superset's k3d values should use
   `trino.trino.svc.cluster.local:8080`. Upgrade Superset after Trino is
   available to apply that connection setting.

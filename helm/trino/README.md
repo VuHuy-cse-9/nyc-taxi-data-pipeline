@@ -7,9 +7,12 @@ catalogs, and exposes the UI/API through the existing nginx IngressClass.
 
 The datamart catalog connects to the Kubernetes PostgreSQL service at
 `datamart-postgres.data-platform.svc.cluster.local:5432`. MinIO uses the
-Kubernetes service in `storage-lakehouse`; Hive Metastore and Cassandra use
-the Docker host address `192.168.2.21` and their Compose-published ports.
-Change those endpoints in `values-k3d.yaml` if the host address changes. The JMX exporter sidecar and
+Kubernetes service in `storage-lakehouse`. The Hive Metastore runs in
+`data-platform` at `hive-metastore.data-platform.svc.cluster.local:9083`;
+install it before Trino with `helm/hive-metastore/README.md`. Cassandra uses
+the Docker host address `192.168.2.21` and its Compose-published port. Change
+the Cassandra endpoint in `values-k3d.yaml` if the host address changes. The JMX
+exporter sidecar and
 chart-provided ServiceMonitor use the Prometheus selector label
 `release: prometheus-stack`.
 

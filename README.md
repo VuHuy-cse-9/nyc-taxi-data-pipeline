@@ -60,7 +60,7 @@ kubectl get storageclass local-path
    kubectl get pods,svc -n nginx-ingress
    ```
 
-2. **Configure Harbor and image pulls.** For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images. Match the registry address across the mirror, Secrets, Jenkins settings, and image references. The checked-in values use `192.168.2.21:5000`.
+2. **Configure Harbor and image pulls.** For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images. Match the registry address across the mirror, Secrets, Jenkins settings, and image references.
 3. **Install datamart PostgreSQL.** Create the `data-platform` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
 
    ```bash
@@ -71,7 +71,7 @@ kubectl get storageclass local-path
      < helm/postgres/online_feature.sql
    ```
 
-4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Trino after MinIO, Hive Metastore, Cassandra, and the datamart are reachable, then deploy Superset.
+4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Hive Metastore in `data-platform` before Trino; Trino also requires MinIO, Cassandra, and the datamart to be reachable. Then deploy Superset.
 5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) to build, publish, and deploy images. Install the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
 6. **Enable feature serving.** Follow the optional [Feast k3d setup](#deploy-feast-on-k3d) once the datamart and Airflow are ready.
 
@@ -243,9 +243,13 @@ Product owners use the **NYC Taxi Monthly Operations** dashboard to track trips,
 
 Airflow's monthly dashboard DAG writes the aggregates used by the dashboard. Superset connects directly to the datamart for those charts and keeps its own users, dashboards, and connection settings in a separate metadata PostgreSQL database.
 
-Prepare the Trino catalogs, Superset image, and required Secrets, then deploy in this order. [Trino k3d guide](helm/trino/README.md) · [Superset k3d guide](helm/superset/README.md)
+Prepare Hive Metastore, Trino catalogs, Superset image, and required Secrets, then deploy in this order. [Hive Metastore k3d guide](helm/hive-metastore/README.md) · [Trino k3d guide](helm/trino/README.md) · [Superset k3d guide](helm/superset/README.md)
 
 ```bash
+./helm/hive-metastore/create-secrets.sh data-platform
+helm upgrade --install hive-metastore helm/hive-metastore \
+  -n data-platform -f helm/hive-metastore/values-k3d.yaml \
+  --wait --timeout 10m
 helm upgrade --install trino helm/trino -n trino --create-namespace \
   -f helm/trino/values-k3d.yaml --wait --timeout 15m
 helm upgrade --install superset helm/superset -n superset --create-namespace \

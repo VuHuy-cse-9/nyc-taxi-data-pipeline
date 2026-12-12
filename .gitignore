@@ -53,3 +53,5 @@ helm/airflow/values-local.yaml
 !helm/superset/**
 !helm/trino/
 !helm/trino/**
+!helm/hive-metastore/
+!helm/hive-metastore/**
