@@ -129,6 +129,12 @@ module Jenkinsfile. At present, `main` has the older repository layout and no
 module Jenkinsfiles, so only `dev` branch jobs are created until those pipeline
 files are added to `main`.
 
+The `offline-airflow-dag-sync` single-branch job is also registered by
+`create-pipelines.sh`. It runs its agent in the `airflow` namespace to mount
+the DAG PVC. Its controller scheduling RoleBinding and restricted agent
+service account are defined in `helm/jenkins/deployer-rbac.yaml`; apply that
+manifest after the `airflow` namespace exists.
+
 After running `create-pipelines.sh`, open **Manage Jenkins → Script Console**,
 paste the contents of `src/jenkins/configure-multibranch-jobs.groovy`, and run
 it. This creates or updates the `*-branches` jobs and scans every five minutes.

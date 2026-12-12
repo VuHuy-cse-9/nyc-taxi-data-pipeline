@@ -1,5 +1,6 @@
 # Local k3d deployment using the upstream Airflow 3.1.7 chart/image.
-# Replace the CHANGE_ME values at install time; do not use these placeholders.
+# Sensitive Airflow and PostgreSQL values are supplied by the
+# airflow-runtime-secrets Secret; do not put credentials in this file.
 defaultAirflowRepository: apache/airflow
 defaultAirflowTag: "3.1.7"
 airflowVersion: "3.1.7"
@@ -26,9 +27,11 @@ postgresql:
   enabled: true
   auth:
     username: airflow
-    password: CHANGE_ME_DB_PASSWORD
     database: airflow
-    postgresPassword: CHANGE_ME_DB_PASSWORD
+    existingSecret: airflow-runtime-secrets
+    secretKeys:
+      adminPasswordKey: postgres-password
+      userPasswordKey: airflow-db-password
   primary:
     persistence:
       enabled: true
@@ -43,13 +46,13 @@ postgresql:
         memory: 1Gi
 
 data:
-  metadataConnection:
-    user: airflow
-    pass: CHANGE_ME_DB_PASSWORD
-    protocol: postgresql
-    host: ~ # The chart selects its PostgreSQL subchart service.
-    port: 5432
-    db: airflow
+  metadataSecretName: airflow-runtime-secrets
+
+# These keys are preserved from the current release and stored in the
+# externally managed airflow-runtime-secrets Kubernetes Secret.
+fernetKeySecretName: airflow-runtime-secrets
+apiSecretKeySecretName: airflow-runtime-secrets
+jwtSecretName: airflow-runtime-secrets
 
 # Redis and static Celery workers are not needed with KubernetesExecutor.
 redis:
@@ -155,13 +158,13 @@ createUserJob:
     - name: AIRFLOW_ADMIN_USERNAME
       valueFrom:
         secretKeyRef:
-          name: airflow-login
-          key: username
+          name: airflow-runtime-secrets
+          key: airflow-admin-username
     - name: AIRFLOW_ADMIN_PASSWORD
       valueFrom:
         secretKeyRef:
-          name: airflow-login
-          key: password
+          name: airflow-runtime-secrets
+          key: airflow-admin-password
   defaultUser:
     role: Admin
     username: airflow
@@ -178,32 +181,15 @@ createUserJob:
       memory: 512Mi
 
 dags:
+  mountPath: /opt/airflow/dags
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClassName: local-path
+    accessMode: ReadWriteOnce
+    existingClaim: ""
   gitSync:
     enabled: false
-
-# Local k3d uses a ConfigMap because this repository is private and must not
-# require Git credentials in Helm values. Populate it from dags/kubernetes.
-volumes:
-  - name: airflow-kubernetes-dags
-    emptyDir: {}
-  - name: airflow-kubernetes-dag-files
-    configMap:
-      name: airflow-kubernetes-dags
-volumeMounts:
-  - name: airflow-kubernetes-dags
-    mountPath: /opt/airflow/local-dags
-  - name: airflow-kubernetes-dag-files
-    mountPath: /opt/airflow/local-dags/taxi_batch_pod_dags.py
-    subPath: taxi_batch_pod_dags.py
-    readOnly: true
-  - name: airflow-kubernetes-dag-files
-    mountPath: /opt/airflow/local-dags/team_a_dashboard_pod_dag.py
-    subPath: team_a_dashboard_pod_dag.py
-    readOnly: true
-  - name: airflow-kubernetes-dag-files
-    mountPath: /opt/airflow/local-dags/feast_materialization_pod_dag.py
-    subPath: feast_materialization_pod_dag.py
-    readOnly: true
 
 logs:
   persistence:
@@ -216,8 +202,8 @@ config:
   dag_processor:
     # This development deployment has only a few DAG files to parse.
     parsing_processes: 1
-    # Reduce idle DAG parsing work; changes can take up to a minute to appear.
-    min_file_process_interval: 60
+    # Pick up DAG-only publishes promptly without restarting Airflow.
+    min_file_process_interval: 30
   core:
     auth_manager: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
-    dags_folder: /opt/airflow/local-dags
+    dags_folder: /opt/airflow/dags/current

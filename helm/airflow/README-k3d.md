@@ -13,9 +13,9 @@ variants launch batch work in the Harbor batch-processor image with
 - Kubernetes 1.30 or newer and Helm 3.10 or newer, as required by this chart
   release.
 - k3d's `local-path` StorageClass and the `nginx` IngressClass are available.
-- The `airflow-kubernetes-dags` ConfigMap exists in the `airflow` namespace.
-- The ConfigMap includes `feast_materialization_pod_dag.py`, and the Airflow
-  pods mount it into the DAG folder. It materializes Feast data hourly.
+- The `airflow-dags` PVC is created by the Helm chart and mounted at
+  `/opt/airflow/dags`. Jenkins DAG-sync agents mount the same PVC in the
+  `airflow` namespace; see [`DAG_SYNC.md`](../../DAG_SYNC.md).
 - Create a registry pull secret named `harbor-image-pull` in the `airflow`
   namespace. This matches the Harbor endpoint used by the Jenkins k3d setup:
   `192.168.2.21:5000`. The same secret is used by batch task pods.
@@ -33,12 +33,10 @@ variants launch batch work in the Harbor batch-processor image with
   `python3 helm/feast-api/scripts/sync-runtime-secret.py`.
 
 The Compose DAGs use `DockerOperator` and remain in the original DAG directory.
-The k3d deployment mounts `dags/kubernetes` from the local
-`airflow-kubernetes-dags` ConfigMap, so it loads the pod-based variants without
-Git credentials. Refresh the ConfigMap after changing these files and update
-the chart values if a new file needs a dedicated subPath mount. For a
-continuously synced deployment, configure git-sync with a Kubernetes Secret for
-the private repository credentials.
+The k3d deployment loads pod-based variants from the DAG PVC. Jenkins checks
+out and validates code, then publishes it through a build agent in the
+`airflow` namespace. Airflow discovers updates without an image rollout or
+ConfigMap refresh.
 
 Spark runs in Kubernetes through the chart and manifests in
 `helm/spark-kubernetes-operator/README.md`. Install MinIO as described in
@@ -65,22 +63,19 @@ helm repo update apache-airflow
 helm pull apache-airflow/airflow --version 1.19.0 --untar --untardir helm
 ```
 
-The chart's PostgreSQL subchart is enabled for a first k3d deployment. Copy the
-values file to the ignored local override and replace both `CHANGE_ME_*`
-placeholders there. Do not put real passwords in the tracked values file. A
-production setup should use an externally managed PostgreSQL and Kubernetes
-Secrets for database and admin credentials. The chart's built-in PostgreSQL is
-not a production HA database.
+The chart's PostgreSQL subchart is enabled for a first k3d deployment. Airflow
+and PostgreSQL read their credentials and encryption keys from the
+`airflow-runtime-secrets` Kubernetes Secret. Keep it out of Git and manage it
+through your approved secret-management process. A production setup should use
+an externally managed PostgreSQL. The chart's built-in PostgreSQL is not a
+production HA database.
 
 Install/update into the `airflow` namespace with:
 
 ```bash
-cp ./helm/airflow/values-k3d.yaml ./helm/airflow/values-local.yaml
-# Edit values-local.yaml and replace CHANGE_ME_DB_PASSWORD and
-# CHANGE_ME_ADMIN_PASSWORD with private values.
 helm upgrade --install airflow ./helm/airflow \
   --namespace airflow --create-namespace \
-  --values ./helm/airflow/values-local.yaml
+  --values ./helm/airflow/values-k3d.yaml
 ```
 
 Open the UI at `http://airflow.localhost:8080` when using the repository's k3d

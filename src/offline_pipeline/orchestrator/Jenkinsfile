@@ -1,0 +1,110 @@
+pipeline {
+    agent {
+        kubernetes {
+            namespace 'airflow'
+            yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  serviceAccountName: airflow-dag-sync-agent
+  automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: harbor-image-pull
+  containers:
+    - name: jnlp
+      image: 192.168.2.21:5000/nyc-data-platform/jenkins-k8s-agent:2.590-helm
+      imagePullPolicy: IfNotPresent
+      volumeMounts:
+        - name: airflow-dags
+          mountPath: /opt/airflow/dags
+  volumes:
+    - name: airflow-dags
+      persistentVolumeClaim:
+        claimName: airflow-dags
+'''
+        }
+    }
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        timeout(time: 10, unit: 'MINUTES')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                script {
+                    env.DAG_GIT_SHA = sh(
+                        script: 'git rev-parse HEAD',
+                        returnStdout: true
+                    ).trim()
+                    if (!(env.DAG_GIT_SHA ==~ /[0-9a-f]{40}/)) {
+                        error("Unexpected Git commit SHA: ${env.DAG_GIT_SHA}")
+                    }
+                }
+            }
+        }
+
+        stage('Validate DAG files') {
+            steps {
+                sh '''
+                    set -eu
+                    dag_source=src/offline_pipeline/orchestrator/dags/kubernetes
+                    test -d "$dag_source"
+                    set -- "$dag_source"/*.py
+                    test -f "$1"
+                    python3 - "$@" <<'PY'
+import ast
+import pathlib
+import sys
+
+files = [pathlib.Path(name) for name in sys.argv[1:]]
+for path in files:
+    ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+print(f"Validated Python syntax for {len(files)} DAG files")
+PY
+                '''
+            }
+        }
+
+        stage('Publish DAG release') {
+            steps {
+                sh '''
+                    set -eu
+                    dag_source=src/offline_pipeline/orchestrator/dags/kubernetes
+                    dags_root=/opt/airflow/dags
+                    release="$dags_root/releases/$DAG_GIT_SHA"
+                    temporary="$dags_root/releases/.${DAG_GIT_SHA}.tmp-${BUILD_NUMBER}"
+                    next_link="$dags_root/.current-${BUILD_NUMBER}"
+
+                    mkdir -p "$dags_root/releases"
+                    rm -rf -- "$temporary"
+                    mkdir "$temporary"
+                    cp -- "$dag_source"/*.py "$temporary"/
+
+                    if [ -e "$release" ]; then
+                        diff -qr "$temporary" "$release"
+                        rm -rf -- "$temporary"
+                    else
+                        mv -- "$temporary" "$release"
+                    fi
+
+                    ln -s "releases/$DAG_GIT_SHA" "$next_link"
+                    mv -Tf -- "$next_link" "$dags_root/current"
+
+                    test -L "$dags_root/current"
+                    test -d "$dags_root/current"
+                    printf 'Published DAG revision %s\\n' "$DAG_GIT_SHA"
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            deleteDir()
+        }
+    }
+}

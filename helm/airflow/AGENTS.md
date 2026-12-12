@@ -18,17 +18,17 @@ the cluster-specific workflow is in `README-k3d.md`.
 
 ## Deploy and inspect
 
-Use the local values copy described in `README-k3d.md`; keep real passwords out
-of tracked files. Refresh `airflow-kubernetes-dags` when the Kubernetes DAGs
-change. From the repository root:
+Use `values-k3d.yaml` as described in `README-k3d.md`; keep real passwords out
+of tracked files. DAG files are delivered to the chart-managed DAG PVC by the
+Jenkins sync flow in `DAG_SYNC.md`. From the repository root:
 
 ```bash
 kubectl config current-context
 kubectl get storageclass local-path
 kubectl get ingressclass nginx
 helm upgrade --install airflow helm/airflow -n airflow --create-namespace \
-  -f helm/airflow/values-local.yaml --wait --timeout 15m
-kubectl get pods,ingress -n airflow
+  -f helm/airflow/values-k3d.yaml --wait --timeout 15m
+kubectl get pods,ingress,pvc -n airflow
 ```
 
 Do not install another ingress controller or replace the upstream chart with

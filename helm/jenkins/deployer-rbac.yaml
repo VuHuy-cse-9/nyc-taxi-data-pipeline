@@ -82,6 +82,44 @@ roleRef:
   kind: ClusterRole
   name: jenkins-application-deployer
 ---
+# The DAG-sync pipeline launches a dedicated Jenkins agent directly in the
+# airflow namespace so that the agent can mount the airflow-dags PVC.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: airflow-dag-sync-agent
+  namespace: airflow
+automountServiceAccountToken: false
+---
+# Allow only the Jenkins controller to create and manage its short-lived DAG
+# sync agent pod in airflow. The agent itself has no Kubernetes API token.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-dag-sync-agent-scheduler
+  namespace: airflow
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec", "pods/log", "persistentvolumeclaims", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec", "persistentvolumeclaims"]
+    verbs: ["create", "delete", "deletecollection", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-dag-sync-agent-scheduler
+  namespace: airflow
+subjects:
+  - kind: ServiceAccount
+    name: jenkins
+    namespace: jenkins
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-dag-sync-agent-scheduler
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:

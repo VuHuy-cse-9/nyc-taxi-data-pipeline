@@ -56,6 +56,7 @@ declare -a PIPELINES=(
     'development-dashboard|src/development/dashboard/Jenkinsfile'
     'development-feature-store|src/development/feature_store/Jenkinsfile'
     'development-ride-forecaster-api|src/development/ride_forcaster_app/Jenkinsfile'
+    'offline-airflow-dag-sync|src/offline_pipeline/orchestrator/Jenkinsfile'
     'offline-batch-processor|src/offline_pipeline/batch_engine/Jenkinsfile'
     'offline-spark|src/offline_pipeline/batch_engine/spark/Jenkinsfile'
     'online-debezium-init|src/online_pipeline/debezium/Jenkinsfile'

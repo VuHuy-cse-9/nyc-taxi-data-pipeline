@@ -48,6 +48,7 @@ helm/*
 /helm/kube-prometheus-stack/grafana-admin-secret.yaml
 helm/airflow/values-local.yaml
 /helm/airflow/airflow-login-secret.yaml
+/helm/airflow/airflow-runtime-secrets.yaml
 /helm/postgres/datamart-postgres-secret.yaml
 !helm/superset/
 !helm/superset/**
