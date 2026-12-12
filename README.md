@@ -10,16 +10,20 @@ This platform processes New York City taxi trip records for analytics and machin
   - [Airflow DAG flow](#airflow-dag-flow)
   - [Spark cluster](#spark-cluster)
 - [Online pipeline](#online-pipeline)
+  - [Streaming overview](#streaming-overview)
   - [Data sources and CDC](#data-sources-and-cdc)
   - [Flink jobs](#flink-jobs)
   - [Flink clusters](#flink-clusters)
 - [Analytics and feature serving](#analytics-and-feature-serving)
   - [Superset dashboards and SQL Lab](#superset-dashboards-and-sql-lab)
   - [Feast feature store](#feast-feature-store)
-- [Jenkins CI](#jenkins-ci)
-- [Jenkins CD](#jenkins-cd)
-- [Monitoring with Prometheus and Grafana](#monitoring-with-prometheus-and-grafana)
-- [Centralized logging](#centralized-logging)
+  - [Deploy Feast on k3d](#deploy-feast-on-k3d)
+- [Jenkins - CI/CD pipeline](#jenkins---cicd-pipeline)
+  - [Build, test, and publish images](#build-test-and-publish-images)
+  - [Kubernetes deployments](#kubernetes-deployments)
+- [Monitoring and logging](#monitoring-and-logging)
+  - [Metrics with Prometheus and Grafana](#metrics-with-prometheus-and-grafana)
+  - [Centralized logging with the Elastic Stack](#centralized-logging-with-the-elastic-stack)
 
 ## Architecture
 
@@ -27,11 +31,13 @@ This platform processes New York City taxi trip records for analytics and machin
 
 [Editable draw.io diagram](assets/architecture.drawio) · [C4 context, container, and component views](assets/architecture/README.md)
 
+The overview predates the k3d Feast deployment. See the runtime table below for where Feast and Redis run today.
+
 | Runtime | Services |
 | --- | --- |
-| Kubernetes (k3d) | NGINX Ingress, Airflow, Confluent Platform, Debezium Connect, Flink, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack |
+| Kubernetes (k3d) | NGINX Ingress, Airflow, Confluent Platform, Debezium Connect, Flink, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack. Feast Online and Offline APIs and persistent Redis run in the optional `feature-store` deployment. |
 | Docker Compose | MinIO, Hive Metastore, Spark and Spark Connect, Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
-| Optional serving | The Feast online and offline APIs have a Helm chart. The repository also provides a Compose setup for Feast backing services and the ride forecast API. |
+| Docker Compose serving | Optional Feast services and the ride forecast API |
 
 The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB.
 
@@ -45,7 +51,7 @@ kubectl get nodes
 kubectl get storageclass local-path
 ```
 
-1. **Install monitoring and ingress.** Follow the [monitoring setup](#monitoring-with-prometheus-and-grafana) first. NGINX, Trino, Superset, and the Jenkins metrics overlay use the Prometheus Operator's `ServiceMonitor` CRD. Then install the shared ingress controller.
+1. **Install monitoring and ingress.** Follow the [monitoring setup](#metrics-with-prometheus-and-grafana) first. NGINX, Trino, Superset, and the Jenkins metrics overlay use the Prometheus Operator's `ServiceMonitor` CRD. Then install the shared ingress controller.
 
    ```bash
    helm upgrade --install nginx-ingress helm/ingress-nginx -n default \
@@ -66,7 +72,8 @@ kubectl get storageclass local-path
    ```
 
 4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Trino after MinIO, Hive Metastore, Cassandra, and the datamart are reachable, then deploy Superset.
-5. **Set up operations.** Install [Jenkins](#jenkins-ci) for CI and the [Elastic logging stack](#centralized-logging) for searchable container logs.
+5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) to build, publish, and deploy images. Install the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
+6. **Enable feature serving.** Follow the optional [Feast k3d setup](#deploy-feast-on-k3d) once the datamart and Airflow are ready.
 
 ```bash
 helm list -A
@@ -77,43 +84,33 @@ kubectl get ingress -A
 
 ### Airflow DAG flow
 
-Each monthly source DAG checks that its raw NYC TLC Parquet file is available, downloads it into MinIO's `data-lake` bucket, and runs preprocessing and validation in Spark. Both Spark stages write Parquet to `data-warehouse`. The dashboard DAG uses one sensor per source to wait for successful validation for the same month.
+#### How the DAGs fit together
 
-```mermaid
-flowchart TD
-    TLC["NYC TLC · Raw monthly Parquet files"]
-    subgraph Green["green_taxi_k8s_dag"]
-        G1["Check file"] --> G2["Ingest to data-lake"]
-        G2 --> G3["Spark · Preprocess"]
-        G3 --> G4["Spark · Validate"]
-    end
-    subgraph Yellow["yellow_taxi_k8s_dag"]
-        Y1["Check file"] --> Y2["Ingest to data-lake"]
-        Y2 --> Y3["Spark · Preprocess"]
-        Y3 --> Y4["Spark · Validate"]
-    end
-    subgraph FHVHV["fhvhv_taxi_k8s_dag"]
-        F1["Check file"] --> F2["Ingest to data-lake"]
-        F2 --> F3["Spark · Preprocess"]
-        F3 --> F4["Spark · Validate"]
-    end
-    TLC --> G1
-    TLC --> Y1
-    TLC --> F1
+The three monthly source DAGs ingest NYC TLC trip files and publish reusable ride-level datasets in the MinIO lakehouse. A team adds a datamart DAG when it needs to select, standardize, or aggregate those shared datasets for a specific use case. Team A's dashboard DAG is one example. It reads the validated trips and publishes monthly metrics to PostgreSQL for Superset.
 
-    subgraph Dashboard["team_a_dashboard_k8s_dag"]
-        WaitGreen["Wait for Green validation"] --> Aggregate["Spark · Read validated Parquet and aggregate"]
-        WaitYellow["Wait for Yellow validation"] --> Aggregate
-        WaitFHVHV["Wait for FHVHV validation"] --> Aggregate
-        Partition["Create monthly PostgreSQL partition"] --> Aggregate
-    end
-    G4 --> WaitGreen
-    Y4 --> WaitYellow
-    F4 --> WaitFHVHV
-    Aggregate -->|"Write monthly aggregates via JDBC"| Datamart["PostgreSQL · public.team_a_monitoring_dashboard"]
-```
+[![Airflow source DAGs feed the shared MinIO lakehouse and the Team A PostgreSQL datamart](assets/readme-diagrams/airflow-dag-flow.png)](assets/readme-diagrams/airflow-dag-flow.png)
 
-Airflow performs the file checks. Ingestion and partition creation run in Kubernetes task pods, while the preprocessing, validation, and aggregation pods submit work through Spark Connect. Once all three sensors and partition creation succeed, the aggregation task reads the validated files for that month, groups trips by taxi type and pickup zone, and replaces the month's dashboard rows. [Kubernetes DAGs](src/offline_pipeline/orchestrator/dags/kubernetes)
+[Editable draw.io diagram](assets/readme-diagrams/airflow-dag-flow.drawio)
+
+#### Source DAG example · Green Taxi
+
+Each source DAG follows the same sequence. Airflow checks the monthly source file, then a Kubernetes task pod downloads it and uploads the raw Parquet file to MinIO. Preprocessing and validation task pods submit their work through Spark Connect. Both stages write Parquet datasets to the `data-warehouse` bucket.
+
+[![The Green Taxi source DAG checks the TLC file, ingests raw Parquet, and runs Spark preprocessing and validation](assets/readme-diagrams/green-taxi-source-dag.png)](assets/readme-diagrams/green-taxi-source-dag.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/green-taxi-source-dag.drawio)
+
+Each MinIO path shown is under the `nyc_taxi_dataset/` prefix in its bucket. For this example, the preprocessed Spark output is under `preprocessed_parquet_green_taxi/11_2025/` and the validated Spark output is under `validated_green_taxi/11_2025.parquet/`.
+
+#### Datamart use case · Team A dashboard
+
+Team A needs monthly dashboard metrics by taxi type and pickup zone. Its `team_a_dashboard_k8s_dag` runs monthly and uses one sensor per source DAG to wait for successful validation for the same reporting month. The partition task prepares PostgreSQL independently. Once the three sensors and the partition task succeed, Spark reads the validated Parquet, aligns the fields used in the dashboard, and aggregates trip counts, revenue, average fare, distance, and duration.
+
+[![Three same-month validation sensors and PostgreSQL partition preparation gate the Spark aggregation for the Team A dashboard](assets/readme-diagrams/team-a-dashboard-dag.png)](assets/readme-diagrams/team-a-dashboard-dag.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/team-a-dashboard-dag.drawio)
+
+The datamart stores one aggregate row per reporting month, taxi type, and pickup zone. Other teams can build their own datamart DAGs from the same validated trip datasets. [Kubernetes DAGs](src/offline_pipeline/orchestrator/dags/kubernetes)
 
 Trino queries the lake and warehouse through Hive Metastore and exposes the datamart as a separate catalog.
 
@@ -121,19 +118,9 @@ Trino queries the lake and warehouse through Hive Metastore and exposes the data
 
 The Compose stack runs a Spark Connect server, a standalone master, and one worker. Spark Connect hosts the driver. The master allocates executor resources on the worker, and the driver schedules tasks on the executors.
 
-```mermaid
-flowchart TD
-    Airflow["Kubernetes · Airflow task pod with PySpark client"]
-    subgraph Spark["Docker Compose · Spark standalone cluster"]
-        Connect["spark-connect · Spark Connect server and driver"]
-        Master["spark-master · Cluster manager"]
-        Worker["spark-worker · Runs executors"]
-        Connect -->|"Requests resources on port 7077"| Master
-        Master -->|"Allocates executors"| Worker
-        Connect -->|"Schedules tasks"| Worker
-    end
-    Airflow -->|"Spark Connect gRPC on host port 15002"| Connect
-```
+[![An Airflow task pod submits jobs to Spark Connect, and the standalone master allocates executors on the worker](assets/readme-diagrams/spark-cluster.png)](assets/readme-diagrams/spark-cluster.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/spark-cluster.drawio)
 
 The [Spark Master UI](http://localhost:18081) lists workers and applications. The example below shows one registered worker.
 
@@ -155,6 +142,8 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
 
 2. Prepare Airflow's local values and registry pull Secret using the [Airflow k3d guide](helm/airflow/README-k3d.md). Populate the DAG ConfigMap and install Airflow.
 
+   For an existing deployment, merge the updated `values-k3d.yaml` settings into `values-local.yaml` while preserving your local credentials and overrides. Include the `feast_materialization_pod_dag.py` volume mount before upgrading.
+
    ```bash
    kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
    kubectl -n airflow create configmap airflow-kubernetes-dags \
@@ -165,43 +154,27 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
    kubectl get pods,ingress -n airflow
    ```
 
+   When refreshing DAG files through the ConfigMap alone, restart the Airflow DAG processor with `kubectl -n airflow rollout restart deployment/airflow-dag-processor` so its `subPath` mounts pick up the new files.
+
 3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://<docker-host>:15002`, and the MinIO and datamart settings. The dashboard write runs through Spark Connect, so the PostgreSQL endpoint passed to that job must also be reachable from Spark on the Docker network. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
 
 ## Online pipeline
 
+### Streaming overview
+
+[![Taxi database changes pass through Debezium, Kafka, and Flink to PostgreSQL for live analytics and forecast serving](assets/readme-diagrams/streaming-overview.png)](assets/readme-diagrams/streaming-overview.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/streaming-overview.drawio)
+
+The streaming pipeline turns changes in customer databases into demand, fleet mix, vehicle flow, and speed metrics. Superset queries the PostgreSQL datamart for its live feature charts. For inference, Feast materializes features from PostgreSQL into Redis, and the ride forecast API requests the latest values through the Feast Online API. [Feast feature store](#feast-feature-store)
+
 ### Data sources and CDC
 
-Three generators write simulated trips to databases running in Docker Compose. PostgreSQL and MongoDB use two source connectors in the same Kubernetes Debezium Connect worker. Cassandra uses a standalone Debezium process in Compose.
+The demo simulates three customer companies. Each generator represents a company's application continuously inserting trips into its own database. The data platform captures those changes and publishes them to Kafka for analytics and feature computation. The company systems all run in Docker Compose for the demo. The platform's Cassandra connector also runs in Compose so it can access local CDC files.
 
-```mermaid
-flowchart TD
-    subgraph Compose["Docker Compose · Source systems"]
-        GreenGen["Green Taxi generator"] --> Postgres["PostgreSQL"]
-        FhvhvGen["FHVHV generator"] --> Mongo["MongoDB · rs0 replica set"]
-        YellowGen["Yellow Taxi generator"] --> Cassandra["Cassandra · CDC-enabled table"]
-        Cassandra -.->|"CDC commit log files"| CassandraCDC["Standalone Cassandra CDC"]
-    end
+[![The three simulated taxi providers publish Cassandra, PostgreSQL, and MongoDB changes to raw Kafka topics through Debezium](assets/readme-diagrams/data-sources-cdc.png)](assets/readme-diagrams/data-sources-cdc.png)
 
-    subgraph K8s["Kubernetes"]
-        subgraph Connect["Debezium Connect worker · debezium-ns"]
-            PGConnector["PostgreSQL connector · pgoutput"]
-            MongoConnector["MongoDB connector"]
-        end
-        Nginx["NGINX · Kafka TCP proxy on port 30092"]
-        subgraph Kafka["Kafka · confluent namespace"]
-            GreenTopic["raw.public.green_taxi"]
-            MongoTopic["raw.datasource3.fhvhv_taxi"]
-            YellowTopic["raw.default.yellow_taxi"]
-        end
-        PGConnector --> GreenTopic
-        MongoConnector --> MongoTopic
-        Nginx --> YellowTopic
-    end
-
-    Postgres -->|"Logical WAL · host port 10001"| PGConnector
-    Mongo -->|"Replica-set change stream · host port 27017"| MongoConnector
-    CassandraCDC -->|"Kafka producer"| Nginx
-```
+[Editable draw.io diagram](assets/readme-diagrams/data-sources-cdc.drawio)
 
 - **PostgreSQL** enables `wal_level=logical`. Debezium uses `pgoutput`, the `debezium_green_taxi` replication slot, and a filtered publication for `public.green_taxi`.
 - **MongoDB** runs a single-member replica set named `rs0`. It advertises `K8S_SOURCE_DB_HOST` so the source connector can open a change stream for `datasource3.fhvhv_taxi` from Kubernetes. A one-shot Compose service registers both source connectors through the Connect REST API. [Debezium deployment guide](helm/debezium/README.md)
@@ -211,35 +184,17 @@ flowchart TD
 
 Three PyFlink applications parse, validate, and normalize CDC records. Each writes to its own clean Kafka topic. The fourth consumes all three clean topics and computes demand, counts by taxi type, inflow and outflow, and trip-speed statistics over 60-second event-time windows that advance every 50 seconds.
 
-```mermaid
-flowchart TD
-    RawGreen["Kafka · raw.public.green_taxi"] --> Green["Flink · preprocess-green"]
-    RawYellow["Kafka · raw.default.yellow_taxi"] --> Yellow["Flink · preprocess-yellow"]
-    RawFhvhv["Kafka · raw.datasource3.fhvhv_taxi"] --> Fhvhv["Flink · preprocess-fhvhv"]
-    Green --> CleanGreen["clean.green_taxi"]
-    Yellow --> CleanYellow["clean.yellow_taxi"]
-    Fhvhv --> CleanFhvhv["clean.fhvhv_taxi"]
-    CleanGreen --> Features["Flink · online-taxi-features"]
-    CleanYellow --> Features
-    CleanFhvhv --> Features
-    Features --> Output["Kafka · online-feature"]
-    Output --> Sink["Kafka Connect · JDBC sink"]
-    Sink --> Datamart["PostgreSQL · public.online_feature"]
-```
+[![Three Flink preprocessing jobs publish clean Kafka topics for the windowed feature job and PostgreSQL sink](assets/readme-diagrams/flink-jobs.png)](assets/readme-diagrams/flink-jobs.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/flink-jobs.drawio)
 
 ### Flink clusters
 
 The Flink Kubernetes Operator manages four application clusters in the `flink` namespace, one per `FlinkDeployment`. Each cluster has its own JobManager, TaskManager pods, and REST service. The diagram shows what the operator deploys for each application. [Flink Helm settings](helm/flink-operator/values.yaml)
 
-```mermaid
-flowchart TD
-    Operator["Flink Kubernetes Operator"] -->|"Reconciles one resource per application"| Resource["FlinkDeployment"]
-    Resource --> Manager
-    subgraph Application["One Flink application cluster"]
-        Rest["REST service and Web UI"] --> Manager["JobManager · Coordinates the job"]
-        Manager -->|"Schedules subtasks"| Workers["TaskManager pods · Execute subtasks"]
-    end
-```
+[![The Flink Operator reconciles each FlinkDeployment into an application cluster with a REST service, JobManager, and TaskManager pods](assets/readme-diagrams/flink-clusters.png)](assets/readme-diagrams/flink-clusters.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/flink-clusters.drawio)
 
 The [Flink Web UI](http://flink.localhost:8080) routes to the `online-taxi-features` application. This screenshot from an earlier run shows how the Flink UI displays a streaming job's operator graph.
 
@@ -274,23 +229,9 @@ Check the aggregate job in the Flink UI, verify topic activity in [Confluent Con
 
 Product owners use the **NYC Taxi Monthly Operations** dashboard to track trips, revenue, fares, and pickup-zone activity by month and taxi type. Data analysts use **SQL Lab** to write queries against **NYC Taxi Datamart** or select **Trino Query Engine** to explore the `datamart`, `dwh`, `silver`, and `cassandra` catalogs.
 
-```mermaid
-flowchart TD
-    PO["Product owner"] --> Dashboard
-    Analyst["Data analyst"] --> SQLLab
+[![Superset dashboard and SQL Lab connections to PostgreSQL and Trino, with the catalogs exposed through Trino](assets/readme-diagrams/superset-sql-lab.png)](assets/readme-diagrams/superset-sql-lab.png)
 
-    subgraph Superset["Apache Superset"]
-        Dashboard["NYC Taxi Monthly Operations dashboard"]
-        SQLLab["SQL Lab"]
-    end
-
-    Dashboard -->|"Query public.team_a_monitoring_dashboard"| Datamart["Datamart PostgreSQL"]
-    SQLLab -->|"NYC Taxi Datamart connection"| Datamart
-    SQLLab -->|"Trino Query Engine connection"| Trino["Trino"]
-    Trino -->|"datamart catalog"| Datamart
-    Trino -->|"dwh and silver catalogs"| Lake["MinIO · data files<br/>Hive Metastore · table metadata"]
-    Trino -->|"cassandra catalog"| Cassandra["Cassandra · Yellow Taxi source"]
-```
+[Editable draw.io diagram](assets/readme-diagrams/superset-sql-lab.drawio)
 
 Airflow's monthly dashboard DAG writes the aggregates used by the dashboard. Superset connects directly to the datamart for those charts and keeps its own users, dashboards, and connection settings in a separate metadata PostgreSQL database.
 
@@ -327,16 +268,40 @@ flowchart TD
     Online -->|"Look up latest materialized features"| Redis
     Online -->|"Feature values for inference"| Serving
 ```
+[![Feast reads historical features from PostgreSQL for training and materializes the latest features to Redis for inference](assets/readme-diagrams/feast-feature-store.png)](assets/readme-diagrams/feast-feature-store.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/feast-feature-store.drawio)
 
 - **Training** uses `get_historical_features` via the Offline API on port `8815`. Feast retrieves features available at each observation timestamp so the training notebook can build a point-in-time dataset. [Taxi demand training notebook](src/development/notebooks/taxi_demand_training.ipynb)
 - **Inference** uses `get_online_features` via the Online API on port `6566`. The forecast service retrieves the latest materialized features for a pickup zone and taxi type from Redis. [Ride forecast API](src/development/ride_forcaster_app/README.md)
-- **Materialization** queries new feature rows through Trino and copies them to Redis. The Compose Airflow DAG runs `feast materialize-incremental` hourly through `DockerOperator`, using each run's data interval end as the cutoff. The first run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Feature store setup](src/development/feature_store/README.md)
+- **Materialization** runs `feast materialize-incremental` hourly in `feast_materialization_dag`. On k3d, Airflow launches a `KubernetesPodOperator` task with the Feast image from Harbor. In Compose, it uses `DockerOperator`. Scheduled runs use the data interval end as the cutoff. The first incremental run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Compose feature store setup](src/development/feature_store/README.md)
 
-Run `feast apply` to register the feature definitions in the PostgreSQL registry before training, serving, or materializing. The optional Kubernetes chart deploys the two API services and expects the registry, Trino, and Redis to be reachable. The scheduled materialization job is defined in the Compose Airflow DAG. [Feast API Helm chart](helm/feast-api/README.md)
+### Deploy Feast on k3d
 
-## Jenkins CI
+Start with the datamart PostgreSQL service and the initialized `public.online_feature` table. Install persistent Redis in `feature-store` and create the Airflow namespace if needed. The sync script reads `datamart-postgres-auth` and creates `feast-runtime-credentials` in both namespaces.
 
-The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder contains a Pipeline job per configured module. Jobs load their module's `Jenkinsfile` from GitHub, run the checks defined there, and publish images to Harbor with per-job tags such as `1.42`.
+```bash
+helm upgrade --install feast-redis helm/redis -n feature-store \
+  --create-namespace --wait --timeout 5m
+kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
+python3 helm/feast-api/scripts/sync-runtime-secret.py
+```
+
+Create `harbor-image-pull` in both namespaces. Deploy the APIs through the [Jenkins Feast job](#kubernetes-deployments) or install them manually with the k3d profile. For a manual install, confirm the configured image exists in Harbor and override `image.repository` and `image.tag` if needed. The profile runs `feast apply` before installing or upgrading the APIs to register the feature definitions in PostgreSQL. [Redis chart](helm/redis/README.md) · [Feast API chart](helm/feast-api/README.md)
+
+```bash
+helm upgrade --install feast-api helm/feast-api -n feature-store \
+  -f helm/feast-api/values-k3d.yaml --wait --timeout 10m
+kubectl get pods,svc,ingress -n feature-store
+```
+
+Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. The APIs and new materialization pods pull the shared Harbor `:dev` tag. If you configure a custom image for the APIs, use the same image in the Kubernetes materialization DAG and refresh the DAG ConfigMap and Airflow DAG processor. To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
+
+## Jenkins - CI/CD pipeline
+
+### Build, test, and publish images
+
+The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder supports single-branch jobs that default to `dev` and optional multibranch jobs that discover `main` and `dev` when the module's `Jenkinsfile` exists. Each job runs the checks in that file and publishes images to Harbor. Tags use the job's build number, such as `1.42` for a single-branch job or `1.42-dev` for a multibranch `dev` build.
 
 1. Build the agent image using `src/jenkins/k8s-agent/Dockerfile` with `src/jenkins/k8s-agent` as its build context, and publish it to Harbor. Create the `jenkins` namespace and pull Secret, then create the application namespaces listed in `helm/jenkins/deployer-rbac.yaml` before applying that manifest. [Jenkins k3d guide](helm/jenkins/K3D.md)
 2. Install the controller with its metrics overlay after the Prometheus Operator CRDs are available.
@@ -358,21 +323,33 @@ The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jen
    bash src/jenkins/create-pipelines.sh
    ```
 
-For webhook-triggered builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. Apply application releases separately with the pinned image tags using Helm or `kubectl`. The streaming Jenkins job publishes the Compose job-init image. Build the operator-managed Flink runtime image with the [Kubernetes Dockerfile](src/online_pipeline/stream_engine/Dockerfile.kubernetes).
+Configure multibranch jobs using the setup guide. For webhook-triggered single-branch builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. [Pipeline job setup](src/jenkins/SETUP.md#create-the-folder-properties-and-pipeline-jobs)
 
-## Jenkins CD
+### Kubernetes deployments
 
-The current pipelines publish images to Harbor. The planned CD workflow will roll out selected images to Kubernetes after a successful push.
+- **Feast API.** The feature-store multibranch `dev` job owns deployment. It publishes the versioned build and the shared `:dev` tag, then runs a Helm upgrade with that shared tag and a build-specific rollout ID. The single-branch job publishes versioned builds. Set up Redis, the runtime and image-pull Secrets, and Jenkins deployer permissions before the first deployment. [Feast k3d setup](#deploy-feast-on-k3d) · [Jenkins deployment permissions](helm/jenkins/K3D.md#jenkins-deployment-permissions)
+- **Flink.** The streaming job builds the Compose job-init image and the Kubernetes runtime image in separate stages. Its deployment stage is gated to `main`. The current `main` branch has no module Jenkinsfile, so deploy the Kubernetes image published by the `dev` build manually. Set `flink.image` to its full Harbor image reference when installing or upgrading the chart. [Streaming Jenkinsfile](src/online_pipeline/stream_engine/Jenkinsfile) · [Flink Operator guide](helm/flink-operator/README.md)
 
-1. **Connect Jenkins to Kubernetes.** Run the deployment stage in a Kubernetes agent pod with Helm and `kubectl`. Use the `jenkins-deployer` service account with permissions in the target namespace.
-2. **Set the release's image version.** Pass the exact Harbor repository and tag from the build that published the image. Set the chart's image values for that release. For example, Feast API uses `image.repository` and `image.tag`.
-3. **Upgrade and verify the release.** Run `helm upgrade --install` with the target environment's values and the new image version. Wait for the rollout and confirm the workload is running the expected tag.
+For Airflow batch tasks, set `BATCH_PROCESSOR_IMAGE` to the new versioned Harbor tag. The next task pods use it without an Airflow release upgrade.
 
-Use CD for selected long-running Kubernetes workloads. Airflow batch tasks launch fresh pods and read their image from `BATCH_PROCESSOR_IMAGE`, so a new task image can take effect without upgrading the Airflow release. With the current `IfNotPresent` policy, set the variable to the new versioned tag. For a moving `:latest` tag, Jenkins must publish it and task pods must use `image_pull_policy="Always"`. [Jenkins CD setup and Feast API example](helm/jenkins/K3D.md#planned-jenkins-cd-workflow)
+## Monitoring and logging
 
-## Monitoring with Prometheus and Grafana
+### Metrics with Prometheus and Grafana
 
-The `prometheus-stack` release runs Prometheus and Grafana in `monitoring`. Prometheus discovers application metrics through `ServiceMonitor` objects labeled `release: prometheus-stack`. The deployment includes monitors for NGINX Ingress, Trino's JMX exporter, and Superset's StatsD exporter. The Jenkins overlay enables its Prometheus plugin and scrapes `/prometheus/`. When deploying Feast, enable its optional ServiceMonitor and set the same release label to scrape the online API.
+[![Prometheus scrapes Kubernetes and application metrics for Grafana, with optional targets for Feast and Spark](assets/readme-diagrams/prometheus-grafana-metrics.png)](assets/readme-diagrams/prometheus-grafana-metrics.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/prometheus-grafana-metrics.drawio)
+
+The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and Grafana in `monitoring`. The stack collects Kubernetes and node metrics. Prometheus discovers application endpoints through `ServiceMonitor` objects labeled `release: prometheus-stack`. The Jenkins overlay enables its metrics plugin. Feast metrics require deployment of the Feast API and its optional online ServiceMonitor with the same label.
+
+| Grafana dashboard | What it shows |
+| --- | --- |
+| Kubernetes dashboards | Node and workload resource usage using the stack's built-in dashboards |
+| **NGINX Ingress Overview** | Request rate, 5xx responses, p95 latency, and active connections |
+| **Jenkins Overview** | Build queue, results, duration, and executor activity |
+| **Spark Cluster Overview** | Registered workers, running applications, JVM memory, and Spark Connect activity when the Spark overlay is enabled |
+
+Use Grafana Explore to query the Trino, Superset, and optional Feast metrics in Prometheus.
 
 Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `admin-user` and `admin-password` before installation.
 
@@ -387,11 +364,17 @@ kubectl get pods,ingress -n monitoring
 kubectl get servicemonitors -A -l release=prometheus-stack
 ```
 
-Open [Grafana](http://grafana.localhost:8080) and look for the NGINX Ingress and Jenkins dashboards. To verify scraping, run the Prometheus query `up` in Grafana Explore and check for a value of `1` for each expected target. If a target is missing, check the ServiceMonitor label, selected Service, and named metrics port.
+For Spark monitoring, check that the published Compose metrics ports and Docker gateway address match the [Spark scrape overlay](helm/kube-prometheus-stack/values-spark.yaml). Add `-f helm/kube-prometheus-stack/values-spark.yaml` to the Helm command and apply the dashboard with `kubectl apply -k src/observability/grafana/spark`.
 
-## Centralized logging
+Open [Grafana](http://grafana.localhost:8080) and run the Prometheus query `up` in Explore to check each expected target. A value of `1` means Prometheus can scrape it. For missing Kubernetes targets, check the ServiceMonitor label, selected Service, and named metrics port.
 
-Elastic Cloud on Kubernetes (ECK) manages Filebeat, Logstash, Elasticsearch, and Kibana. Filebeat runs on every node as a DaemonSet, reads Kubernetes container stdout and stderr across namespaces, and enriches events with pod and namespace metadata. Logstash writes the events to daily `kubernetes-logs-YYYY.MM.dd` indices in Elasticsearch.
+### Centralized logging with the Elastic Stack
+
+[![Kubernetes container logs flow through Filebeat, Logstash, and Elasticsearch to Kibana](assets/readme-diagrams/elastic-stack-logging.png)](assets/readme-diagrams/elastic-stack-logging.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/elastic-stack-logging.drawio)
+
+Elastic Cloud on Kubernetes (ECK) manages Filebeat, Logstash, Elasticsearch, and Kibana. Filebeat reads Kubernetes container logs across namespaces and adds pod, container, and namespace metadata. Logstash extracts log levels when present and indexes events in Elasticsearch as `kubernetes-logs-YYYY.MM.dd`. In Kibana, the **Application Services Logs** dashboard shows log volume, counts by namespace, recent messages, and errors. [Logging stack guide and dashboard](helm/eck-stack/README.md#application-services-logs-dashboard)
 
 ```bash
 bash helm/eck-stack/install.sh
