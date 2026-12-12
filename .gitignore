@@ -9,6 +9,11 @@ assets/volumes
 /harbor/harbor-offline-installer-*.tgz
 /harbor/*.sigstore.json
 /harbor/account.txt
+/src/harbor/harbor-online-installer-*.tgz
+/src/harbor/harbor-offline-installer-*.tgz
+/src/harbor/*.sigstore.json
+/src/harbor/account.txt
+/src/harbor/installer/input/
 src/development/dashboard/.env.runtime
 assets/jars/
 src/offline_pipeline/orchestrator/logs
