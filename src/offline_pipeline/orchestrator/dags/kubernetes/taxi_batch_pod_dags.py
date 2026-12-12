@@ -9,6 +9,11 @@ from kubernetes.client import models as k8s
 
 
 TAXI_TYPES = ("green", "yellow", "fhvhv")
+TAXI_MODULES = {
+    "green": "green_taxi",
+    "yellow": "yellow_taxi",
+    "fhvhv": "fhvhv",
+}
 IMAGE = "{{ var.value.BATCH_PROCESSOR_IMAGE }}"
 REGISTRY_PULL_SECRET = "harbor-image-pull"
 
@@ -61,6 +66,7 @@ def batch_pod(task_id, command, env_vars, name):
 for taxi_type in TAXI_TYPES:
     taxi_title = taxi_type.upper()
     taxi_token = taxi_type
+    module_name = TAXI_MODULES[taxi_type]
     year = "{{ data_interval_start.year }}"
     month = "{{ '%02d' % data_interval_start.month }}"
     url = (
@@ -91,13 +97,13 @@ for taxi_type in TAXI_TYPES:
         preprocess = batch_pod(
             task_id=f"run_preprocess_{taxi_type}_taxi_job",
             name=f"preprocess-{taxi_token}-taxi",
-            command=f"preprocess.{taxi_token}_taxi",
+            command=f"preprocess.{module_name}",
             env_vars=build_batch_env(taxi_token),
         )
         validate = batch_pod(
             task_id=f"run_validate_{taxi_type}_taxi_job",
             name=f"validate-{taxi_token}-taxi",
-            command=f"validate.{taxi_token}_taxi",
+            command=f"validate.{module_name}",
             env_vars=build_batch_env(taxi_token),
         )
 
