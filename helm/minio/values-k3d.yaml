@@ -53,14 +53,14 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
   hosts:
-    - minio.172.18.0.3.nip.io
+    - minio.localhost
   path: /
 
 consoleIngress:
   enabled: true
   ingressClassName: nginx
   hosts:
-    - minio-console.172.18.0.3.nip.io
+    - minio-console.localhost
   path: /
   annotations: {}
 
