@@ -13,11 +13,12 @@ env:
   FEAST_PROJECT: nyc_taxi
   FEAST_PROVIDER: local
   FEAST_REGISTRY_TYPE: sql
-  FEAST_OFFLINE_STORE_TYPE: postgres
-  DATAMART_ENDPOINT: datamart-postgres.data-platform.svc.cluster.local
-  DATAMART_PORT: "5432"
-  DATAMART_SCHEMA: public
-  DATAMART_SSLMODE: disable
+  FEAST_OFFLINE_STORE_TYPE: trino
+  FEAST_TRINO_HOST: trino.trino.svc.cluster.local
+  FEAST_TRINO_PORT: "8080"
+  FEAST_TRINO_CATALOG: silver
+  FEAST_TRINO_USER: feast
+  FEAST_TRINO_DATASET: default
   FEAST_ONLINE_STORE_TYPE: redis
   FEAST_ONLINE_STORE: feast-redis.feature-store.svc.cluster.local:6379
   FEAST_KEY_TTL_SECONDS: "31536000"

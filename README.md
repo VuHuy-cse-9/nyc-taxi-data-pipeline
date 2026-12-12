@@ -309,17 +309,18 @@ Open [Superset](http://superset.localhost:8080) for the dashboard and SQL Lab, o
 
 ### Feast feature store
 
-Feast serves the same feature definitions for training and inference. The PostgreSQL offline source is `public.online_feature`, which the Kafka Connect sink fills with Flink's windowed demand, fleet, flow, and trip-speed aggregates. Feast uses `window_end` as the feature event timestamp and keys features by pickup zone (`pulocationid`) and `taxi_type`.
+Feast serves the same feature definitions for training and inference. The offline source is `datamart.public.online_feature` queried through Trino; its PostgreSQL-backed `datamart` catalog exposes the table filled by the Kafka Connect sink with Flink's windowed demand, fleet, flow, and trip-speed aggregates. Feast uses `window_end` as the feature event timestamp and keys features by pickup zone (`pulocationid`) and `taxi_type`.
 
 ```mermaid
 flowchart TD
-    Flink["Flink windowed features"] -->|"Kafka online-feature topic and JDBC sink"| History["PostgreSQL offline store · public.online_feature"]
+    Flink["Flink windowed features"] -->|"Kafka online-feature topic and JDBC sink"| History["PostgreSQL datamart · public.online_feature"]
+    Trino["Trino · datamart catalog"] --> History
     Scheduler["Airflow · feast_materialization_dag"] -->|"Every minute in the Compose setup"| Materialize["Feast · materialize-incremental"]
     History -->|"Read new feature rows"| Materialize
     Materialize -->|"Update latest features by zone and taxi type"| Redis["Redis online store"]
 
     Scientist["Data scientist · training notebook"] -->|"Entities and observation timestamps"| Offline["Feast Offline API · Arrow Flight"]
-    Offline -->|"Point-in-time query"| History
+    Offline -->|"Point-in-time query"| Trino
     Offline -->|"Historical feature dataset"| Scientist
 
     Serving["Ride forecast API · model inference"] -->|"Pickup zone and taxi type"| Online["Feast Online API · HTTP"]
@@ -329,9 +330,9 @@ flowchart TD
 
 - **Training** uses `get_historical_features` via the Offline API on port `8815`. Feast retrieves features available at each observation timestamp so the training notebook can build a point-in-time dataset. [Taxi demand training notebook](src/development/notebooks/taxi_demand_training.ipynb)
 - **Inference** uses `get_online_features` via the Online API on port `6566`. The forecast service retrieves the latest materialized features for a pickup zone and taxi type from Redis. [Ride forecast API](src/development/ride_forcaster_app/README.md)
-- **Materialization** copies new feature rows from PostgreSQL to Redis. The Compose Airflow DAG runs `feast materialize-incremental` every minute through `DockerOperator`, using each run's data interval end as the cutoff. The first run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Feature store setup](src/development/feature_store/README.md)
+- **Materialization** queries new feature rows through Trino and copies them to Redis. The Compose Airflow DAG runs `feast materialize-incremental` hourly through `DockerOperator`, using each run's data interval end as the cutoff. The first run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Feature store setup](src/development/feature_store/README.md)
 
-Run `feast apply` to register the feature definitions in PostgreSQL before training, serving, or materializing. The optional Kubernetes chart deploys the two API services and expects the registry, offline PostgreSQL source, and Redis to be reachable. The scheduled materialization job is defined in the Compose Airflow DAG. [Feast API Helm chart](helm/feast-api/README.md)
+Run `feast apply` to register the feature definitions in the PostgreSQL registry before training, serving, or materializing. The optional Kubernetes chart deploys the two API services and expects the registry, Trino, and Redis to be reachable. The scheduled materialization job is defined in the Compose Airflow DAG. [Feast API Helm chart](helm/feast-api/README.md)
 
 ## Jenkins CI
 

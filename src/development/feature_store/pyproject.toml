@@ -5,7 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
-    "feast[postgres,redis]>=0.47.0",
+    "feast[postgres,redis,trino]>=0.47.0",
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.2",
 ]
