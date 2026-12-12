@@ -7,13 +7,14 @@ registry:
 
 offline_store:
   type: ${FEAST_OFFLINE_STORE_TYPE}
-  host: ${DATAMART_ENDPOINT}
-  port: ${DATAMART_PORT}
-  database: ${DATAMART_DB}
-  user: ${DATAMART_USER}
-  password: ${DATAMART_PASSWORD}
-  db_schema: ${DATAMART_SCHEMA}
-  sslmode: ${DATAMART_SSLMODE}
+  host: ${FEAST_TRINO_HOST}
+  port: ${FEAST_TRINO_PORT}
+  catalog: ${FEAST_TRINO_CATALOG}
+  user: ${FEAST_TRINO_USER}
+  dataset: ${FEAST_TRINO_DATASET}
+  connector:
+    type: hive
+    file_format: parquet
 
 online_store:
   type: ${FEAST_ONLINE_STORE_TYPE}
