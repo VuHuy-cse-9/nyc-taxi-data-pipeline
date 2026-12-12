@@ -10,7 +10,7 @@ Install it before configuring the node registry mirror:
 
 ```bash
 helm upgrade --install harbor-proxy ./helm/harbor-proxy \
-  --namespace registry --create-namespace --wait
+  --namespace image-registry --create-namespace --wait
 ```
 
 Copy `registries-k3d.yaml` to `/etc/rancher/k3s/registries.yaml` on every k3d

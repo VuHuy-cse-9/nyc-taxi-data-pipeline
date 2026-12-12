@@ -73,6 +73,18 @@ kubectl get storageclass local-path
    ```
 
 2. **Configure Harbor and image pulls.** For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images. Match the registry address across the mirror, Secrets, Jenkins settings, and image references.
+
+   The Harbor hostname in [src/harbor/harbor.yml](src/harbor/harbor.yml) is `habor.localhost` so Harbor generates matching UI and API URLs. After changing it, regenerate Harbor's Compose configuration from `src/harbor/installer` with `./prepare`, then start the Compose stack, install the `harbor-proxy` bridge (which forwards to the host Compose port `5000`), and apply the ingress:
+
+   ```bash
+   (cd src/harbor/installer && ./prepare)
+   docker compose --project-directory . -f local/docker-compose.harbor.yaml up -d
+   helm upgrade --install harbor-proxy helm/harbor-proxy \
+     -n image-registry --create-namespace --wait
+   kubectl apply -f helm/harbor/harbor-ingress.yaml
+   ```
+
+   The ingress rule uses `habor.localhost` in namespace `image-registry` and the existing local ingress entry point on host port `8080`; open `http://habor.localhost:8080`. The Harbor proxy chart's `harbor.host` must resolve to the Docker host gateway from the k3d network (the default is `172.18.0.1`).
 3. **Install datamart PostgreSQL.** Create the `data-platform` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
 
    ```bash
