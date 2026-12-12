@@ -18,6 +18,10 @@ spec:
         containers:
           - name: spark-kubernetes-driver
             imagePullPolicy: Never
+            volumeMounts:
+              - name: spark-metrics
+                mountPath: /etc/spark-metrics
+                readOnly: true
             resources:
               requests:
                 cpu: 1500m
@@ -36,6 +40,10 @@ spec:
                   secretKeyRef:
                     name: minio-root-credentials
                     key: rootPassword
+        volumes:
+          - name: spark-metrics
+            configMap:
+              name: spark-metrics
   executorSpec:
     podTemplateSpec:
       spec:
@@ -71,10 +79,11 @@ spec:
     spark.executor.cores: "3"
     spark.executor.memory: "3g"
     spark.cores.max: "3"
-    spark.kubernetes.container.image: "localhost:5000/nyc-data-platform/offline-spark:1.8"
+    spark.kubernetes.container.image: "localhost:5000/nyc-data-platform/offline-spark:1.9"
     spark.kubernetes.container.image.pullPolicy: "Never"
     spark.connect.grpc.binding.address: "0.0.0.0"
     spark.connect.grpc.binding.port: "15002"
+    spark.metrics.conf: /etc/spark-metrics/metrics.properties
     spark.sql.catalogImplementation: "hive"
     spark.hadoop.hive.metastore.uris: "thrift://hive-metastore.data-platform.svc.cluster.local:9083"
     spark.hadoop.fs.s3a.endpoint: "http://minio.storage-lakehouse.svc.cluster.local:9000"

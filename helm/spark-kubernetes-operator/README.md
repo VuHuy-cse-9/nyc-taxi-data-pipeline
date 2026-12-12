@@ -10,7 +10,9 @@ The current k3d deployment uses the locally built Spark image. Import it into
 the cluster before applying the Spark resources:
 
 ```bash
-k3d image import localhost:5000/nyc-data-platform/offline-spark:1.8 \
+docker build -f src/offline_pipeline/batch_engine/spark/Dockerfile \
+  -t localhost:5000/nyc-data-platform/offline-spark:1.9 .
+k3d image import localhost:5000/nyc-data-platform/offline-spark:1.9 \
   --cluster data-platform-cluster
 helm upgrade --install spark-operator helm/spark-kubernetes-operator \
   --namespace spark --create-namespace \
@@ -26,8 +28,11 @@ kubectl get secret minio-root-credentials -n storage-lakehouse -o json \
   | python3 -c 'import json,sys; s=json.load(sys.stdin); s["metadata"]["namespace"]="spark"; s["metadata"]["resourceVersion"]=""; s["metadata"].pop("uid",None); s["metadata"].pop("creationTimestamp",None); print(json.dumps(s))' \
   | kubectl apply -f -
 kubectl apply -f helm/spark-kubernetes-operator/spark-cluster.yaml
+kubectl apply -f helm/spark-kubernetes-operator/spark-metrics-configmap.yaml
 kubectl apply -f helm/spark-kubernetes-operator/spark-connect.yaml
 kubectl apply -f helm/spark-kubernetes-operator/spark-connect-service.yaml
+kubectl apply -f helm/spark-kubernetes-operator/spark-metrics-network-policy.yaml
+kubectl apply -f helm/spark-kubernetes-operator/spark-internal-traffic-network-policy.yaml
 ```
 
 The Spark Connect server uses the standalone master and worker managed by the
@@ -43,6 +48,15 @@ GiB executor. The worker request is lower than its limit to fit the current
 single-node cluster's existing CPU reservations.
 The Spark Connect service remains `ClusterIP`; no ingress or external
 authentication is configured.
+
+The Spark image includes `metrics.properties`, which enables the built-in
+Prometheus servlet and JVM metrics. Rebuild and import the image after changing
+the Spark metrics file. The `values-spark.yaml` monitoring overlay discovers
+the master, worker, and Connect driver pods in the `spark` namespace by their
+Spark Operator role labels. The metrics NetworkPolicy allows Prometheus access
+to the Spark UI metrics ports; the internal traffic policy allows Spark
+components in `spark` to communicate and Airflow in `airflow` to reach Spark
+Connect on port `15002`.
 
 ## Check status
 

@@ -1,0 +1,22 @@
+{
+  "id": null,
+  "uid": "trino-monitoring",
+  "title": "Trino Overview",
+  "tags": ["trino", "monitoring", "sql"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "editable": true,
+  "panels": [
+    {"id":1,"title":"Coordinator scrape status","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":0,"y":0},"targets":[{"refId":"A","expr":"max(up{job=\"trino\"})","legendFormat":"coordinator"}],"fieldConfig":{"defaults":{"min":0,"max":1,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":2,"title":"Running queries","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":6,"y":0},"targets":[{"refId":"A","expr":"max(trino_execution_QueryManager_RunningQueries)","legendFormat":"running"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":3,"title":"Queued queries","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":12,"y":0},"targets":[{"refId":"A","expr":"max(trino_execution_QueryManager_QueuedQueries)","legendFormat":"queued"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":4,"title":"Blocked drivers","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":18,"y":0},"targets":[{"refId":"A","expr":"max(trino_execution_QueryManager_BlockedDrivers)","legendFormat":"blocked"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":5,"title":"Query completion and failure rates (5m)","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":5},"targets":[{"refId":"A","expr":"max(trino_execution_QueryManager_CompletedQueries_FiveMinute_Rate)","legendFormat":"completed/min"},{"refId":"B","expr":"max(trino_execution_QueryManager_FailedQueries_FiveMinute_Rate)","legendFormat":"failed/min"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":6,"title":"Cluster memory reservation","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":5},"targets":[{"refId":"A","expr":"max(trino_memory_ClusterMemoryManager_ClusterUserMemoryReservation)","legendFormat":"user reserved"},{"refId":"B","expr":"max(trino_memory_ClusterMemoryManager_ClusterMemoryBytes)","legendFormat":"cluster memory"}],"fieldConfig":{"defaults":{"min":0,"unit":"bytes"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":7,"title":"Coordinator JVM heap","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":13},"targets":[{"refId":"A","expr":"max(java_lang_Memory_HeapMemoryUsage_used{job=\"trino\"})","legendFormat":"used"},{"refId":"B","expr":"max(java_lang_Memory_HeapMemoryUsage_max{job=\"trino\"})","legendFormat":"max"}],"fieldConfig":{"defaults":{"min":0,"unit":"bytes"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":8,"title":"Completed queries","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":13},"targets":[{"refId":"A","expr":"max(trino_execution_QueryManager_CompletedQueries_TotalCount)","legendFormat":"completed"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}}
+  ]
+}

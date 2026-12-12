@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spark-metrics
+  namespace: spark
+data:
+  metrics.properties: |
+    *.sink.prometheusServlet.class=org.apache.spark.metrics.sink.PrometheusServlet
+    *.source.jvm.class=org.apache.spark.metrics.source.JvmSource
+    master.sink.prometheusServlet.path=/metrics/master/prometheus
+    applications.sink.prometheusServlet.path=/metrics/applications/prometheus
+    worker.sink.prometheusServlet.path=/metrics/prometheus
+    driver.sink.prometheusServlet.path=/metrics/prometheus

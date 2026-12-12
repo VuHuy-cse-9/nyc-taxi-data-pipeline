@@ -15,6 +15,9 @@ the Cassandra endpoint in `values-k3d.yaml` if the host address changes. The JMX
 exporter sidecar and
 chart-provided ServiceMonitor use the Prometheus selector label
 `release: prometheus-stack`.
+The coordinator metrics are displayed by the provisioned **Trino Overview**
+Grafana dashboard; apply `kubectl apply -k src/observability/grafana` after
+deploying the monitoring stack.
 
 Before installing, ensure the k3d node has at least 15% free image and node
 filesystem space. This cluster's kubelet requires 5% free space plus 10%

@@ -171,7 +171,9 @@ The Spark Master UI lists workers and applications. Open it locally with `kubect
    kubectl apply -f helm/postgres/datamart-postgres-secret.yaml
    helm upgrade --install datamart helm/postgres \
      --namespace data-platform --values helm/postgres/values-k3d.yaml --wait
-   k3d image import localhost:5000/nyc-data-platform/offline-spark:1.8 \
+   docker build -f src/offline_pipeline/batch_engine/spark/Dockerfile \
+     -t localhost:5000/nyc-data-platform/offline-spark:1.9 .
+   k3d image import localhost:5000/nyc-data-platform/offline-spark:1.9 \
      --cluster data-platform-cluster
    helm upgrade --install spark-operator helm/spark-kubernetes-operator \
      --namespace spark --create-namespace \
@@ -182,25 +184,21 @@ The Spark Master UI lists workers and applications. Open it locally with `kubect
    kubectl apply -f helm/spark-kubernetes-operator/spark-cluster.yaml
    kubectl apply -f helm/spark-kubernetes-operator/spark-connect.yaml
    kubectl apply -f helm/spark-kubernetes-operator/spark-connect-service.yaml
+   kubectl apply -f helm/spark-kubernetes-operator/spark-metrics-network-policy.yaml
    ```
 
    The MinIO chart creates `data-lake` and `data-warehouse`. Rebuild and import the Spark image if you use a different version from the manifest.
 
-2. Prepare Airflow's local values and registry pull Secret using the [Airflow k3d guide](helm/airflow/README-k3d.md). Populate the DAG ConfigMap and install Airflow.
-
-   For an existing deployment, merge the updated `values-k3d.yaml` settings into `values-local.yaml` while preserving your local credentials and overrides. Include the `feast_materialization_pod_dag.py` volume mount before upgrading.
+2. Prepare Airflow's registry pull Secret and credentials using the [Airflow k3d guide](helm/airflow/README-k3d.md). The existing `values-k3d.yaml` configures the DAG PVC; apply it to install or update Airflow. Keep real credentials out of tracked files.
 
    ```bash
    kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
-   kubectl -n airflow create configmap airflow-kubernetes-dags \
-     --from-file=src/offline_pipeline/orchestrator/dags/kubernetes \
-     --dry-run=client -o yaml | kubectl apply -f -
    helm upgrade --install airflow helm/airflow -n airflow \
-     -f helm/airflow/values-local.yaml --wait --timeout 15m
-   kubectl get pods,ingress -n airflow
+     -f helm/airflow/values-k3d.yaml --wait --timeout 15m
+   kubectl get pods,ingress,pvc -n airflow
    ```
 
-   When refreshing DAG files through the ConfigMap alone, restart the Airflow DAG processor with `kubectl -n airflow rollout restart deployment/airflow-dag-processor` so its `subPath` mounts pick up the new files.
+   Use the Jenkins DAG-sync flow in [DAG_SYNC.md](DAG_SYNC.md) to publish Kubernetes DAG changes to the PVC without an Airflow image rollout.
 
 3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://spark-connect.spark.svc.cluster.local:15002`, and the MinIO and datamart settings. Spark and Airflow can reach the datamart through its Kubernetes Service. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
 
@@ -345,13 +343,15 @@ helm upgrade --install feast-api helm/feast-api -n feature-store \
 kubectl get pods,svc,ingress -n feature-store
 ```
 
-Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. The APIs and new materialization pods pull the shared Harbor `:dev` tag. If you configure a custom image for the APIs, use the same image in the Kubernetes materialization DAG and refresh the DAG ConfigMap and Airflow DAG processor. To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
+Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. The APIs and new materialization pods pull the shared Harbor `:dev` tag. If you configure a custom image for the APIs, use the same image in the Kubernetes materialization DAG and publish the DAG update through [DAG_SYNC.md](DAG_SYNC.md). To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
 
 ## Jenkins - CI/CD pipeline
 
 ### Build, test, and publish images
 
 The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder supports single-branch jobs that default to `dev` and optional multibranch jobs that discover `main` and `dev` when the module's `Jenkinsfile` exists. Each job runs the checks in that file and publishes images to Harbor. Tags use the job's build number, such as `1.42` for a single-branch job or `1.42-dev` for a multibranch `dev` build.
+
+The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Python syntax, and publishes a versioned DAG folder to the Airflow PVC. Its build agent runs in the `airflow` namespace with that PVC mounted; the Jenkins controller has a narrowly scoped RoleBinding to create that agent. See [DAG sync](DAG_SYNC.md). The job targets `dev` and should be run after the Jenkinsfile is present on the remote branch.
 
 1. Build the agent image using `src/jenkins/k8s-agent/Dockerfile` with `src/jenkins/k8s-agent` as its build context, and publish it to Harbor. Create the `jenkins` namespace and pull Secret, then create the application namespaces listed in `helm/jenkins/deployer-rbac.yaml` before applying that manifest. [Jenkins k3d guide](helm/jenkins/K3D.md)
 2. Install the controller with its metrics overlay after the Prometheus Operator CRDs are available.
@@ -398,8 +398,10 @@ The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and 
 | **NGINX Ingress Overview** | Request rate, 5xx responses, p95 latency, and active connections |
 | **Jenkins Overview** | Build queue, results, duration, and executor activity |
 | **Spark Cluster Overview** | Registered workers, running applications, JVM memory, and Spark Connect activity when the Spark overlay is enabled |
+| **Apache Superset Overview** | StatsD exporter health, received packets, and Superset metrics when its StatsD integration is enabled |
+| **Trino Overview** | Coordinator scrape health, query activity and rates, cluster memory reservation, and JVM heap |
 
-Use Grafana Explore to query the Trino, Superset, and optional Feast metrics in Prometheus.
+Trino, Superset, and optional Feast metrics can also be queried in Grafana Explore.
 
 Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `admin-user` and `admin-password` before installation.
 
@@ -407,14 +409,15 @@ Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm upgrade --install prometheus-stack prometheus-community/kube-prometheus-stack \
   --version 93.9.0 -n monitoring \
-  -f helm/kube-prometheus-stack/values.yaml --wait --timeout 15m
+  -f helm/kube-prometheus-stack/values.yaml \
+  -f helm/kube-prometheus-stack/values-spark.yaml --wait --timeout 15m
 kubectl apply -k src/observability/grafana
 kubectl apply -k src/observability/grafana/jenkins
 kubectl get pods,ingress -n monitoring
 kubectl get servicemonitors -A -l release=prometheus-stack
 ```
 
-The existing [Spark scrape overlay](helm/kube-prometheus-stack/values-spark.yaml) targets the former Compose metrics ports and Docker gateway. Update its targets and add Kubernetes scrape discovery before enabling Spark monitoring for this deployment.
+The Spark overlay discovers the master, worker, and Connect driver pods in the `spark` namespace by their Spark Operator role labels. The Spark image includes the built-in Prometheus servlet configuration; the Connect driver mounts the same metrics file from a ConfigMap because the operator mounts its own Spark configuration over the image's `conf` directory. Superset does not expose a Prometheus endpoint directly; its `StatsdStatsLogger` sends metrics to `superset-statsd-exporter`, which Prometheus scrapes through a ServiceMonitor. Trino's chart enables a JMX exporter sidecar and coordinator ServiceMonitor, and the Grafana dashboard is provisioned with the rest of the observability dashboards.
 
 Open [Grafana](http://grafana.localhost:8080) and run the Prometheus query `up` in Explore to check each expected target. A value of `1` means Prometheus can scrape it. For missing Kubernetes targets, check the ServiceMonitor label, selected Service, and named metrics port.
 

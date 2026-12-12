@@ -17,7 +17,7 @@ spec:
         spec:
           containers:
             - name: master
-              image: localhost:5000/nyc-data-platform/offline-spark:1.8
+              image: localhost:5000/nyc-data-platform/offline-spark:1.9
               imagePullPolicy: Never
               resources:
                 requests:
@@ -32,7 +32,7 @@ spec:
         spec:
           containers:
             - name: worker
-              image: localhost:5000/nyc-data-platform/offline-spark:1.8
+              image: localhost:5000/nyc-data-platform/offline-spark:1.9
               imagePullPolicy: Never
               env:
                 - name: MINIO_ACCESS_KEY
@@ -53,7 +53,8 @@ spec:
                   cpu: "3"
                   memory: 5Gi
   sparkConf:
-    spark.kubernetes.container.image: "localhost:5000/nyc-data-platform/offline-spark:1.8"
+    spark.metrics.conf: /opt/spark/conf/metrics.properties
+    spark.kubernetes.container.image: "localhost:5000/nyc-data-platform/offline-spark:1.9"
     spark.kubernetes.container.image.pullPolicy: "Never"
     spark.master.ui.title: "NYC Taxi Spark Cluster"
     spark.master.rest.host: "0.0.0.0"

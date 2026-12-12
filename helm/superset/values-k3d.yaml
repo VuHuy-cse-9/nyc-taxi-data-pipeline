@@ -21,6 +21,12 @@ superset:
           "DASHBOARD_NATIVE_FILTERS": True,
           "DASHBOARD_CROSS_FILTERS": True,
       }
+      from superset.stats_logger import StatsdStatsLogger
+      STATS_LOGGER = StatsdStatsLogger(
+          host=os.environ["SERVER_STATSD_HOST"],
+          port=int(os.environ["SERVER_STATSD_PORT"]),
+          prefix=os.environ["SERVER_STATSD_PREFIX"],
+      )
 
   postgresql:
     enabled: true
@@ -81,6 +87,8 @@ superset:
     TRINO_PORT: "8080"
     TRINO_USERNAME: superset
     TRINO_CATALOG: datamart
+    DATAMART_HOST: datamart-postgres.data-platform.svc.cluster.local
+    DATAMART_PORT: "5432"
     SERVER_STATSD_HOST: superset-statsd-exporter
     SERVER_STATSD_PORT: "9125"
     SERVER_STATSD_PREFIX: superset

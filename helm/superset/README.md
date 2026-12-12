@@ -8,9 +8,10 @@ data through Trino, which reaches the datamart catalog. Trino is reached at
 `trino.trino.svc.cluster.local:8080`.
 
 The `superset` chart has no ServiceMonitor setting and Superset does not expose
-a Prometheus endpoint by default. Superset's StatsD metrics are sent to a
-`prom/statsd-exporter` Deployment. The accompanying ServiceMonitor is labeled
-`release: prometheus-stack`, matching this repository's Prometheus selector.
+a Prometheus endpoint by default. The web process uses `StatsdStatsLogger` to
+send metrics to a `prom/statsd-exporter` Deployment. The accompanying
+ServiceMonitor is labeled `release: prometheus-stack`, matching this
+repository's Prometheus selector.
 
 ## Deploy to the local cluster
 
@@ -53,9 +54,9 @@ kubectl port-forward -n superset svc/superset-statsd-exporter 9102:9102
 curl http://localhost:9102/metrics
 ```
 
-Metrics appear after Superset emits StatsD events. The exporter endpoint is
-available immediately, while Superset metric series may take a user request to
-appear.
+The exporter endpoint is available immediately. Superset metric series appear
+after requests reach the web process; check `statsd_exporter_lines_total` and
+`superset_*` series after opening the Superset UI.
 
 ## Retrieve the admin credentials
 

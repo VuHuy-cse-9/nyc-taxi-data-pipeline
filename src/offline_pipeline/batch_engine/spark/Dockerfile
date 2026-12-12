@@ -18,6 +18,7 @@ FROM apache/spark:4.0.2-java21
 
 # Copy startup script
 COPY src/offline_pipeline/batch_engine/spark/start-spark.sh /opt/start-spark.sh
+COPY src/offline_pipeline/batch_engine/spark/metrics.properties /opt/spark/conf/metrics.properties
 
 COPY --from=spark-jars /spark-jars/ /opt/spark/jars/
 
