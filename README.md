@@ -128,17 +128,25 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
 
 ### Deploy the offline pipeline
 
-1. Populate the repository-root `.env` with the MinIO and datamart settings. Create the shared Docker network if needed. Start the Compose services that back the Kubernetes workloads.
+1. Populate the repository-root `.env` with the MinIO and datamart settings. Install MinIO in Kubernetes using the [MinIO Helm guide](helm/minio/README.md), then start the Compose services that back the Kubernetes workloads.
 
    ```bash
    docker network inspect doan_nyc_network >/dev/null 2>&1 \
      || docker network create doan_nyc_network
-   docker compose -f docker-compose.offline.yaml up -d minio
+   kubectl create namespace storage-lakehouse --dry-run=client -o yaml | kubectl apply -f -
+   kubectl -n storage-lakehouse create secret generic minio-root-credentials \
+     --from-literal=rootUser="$MINIO_ACCESS_KEY" \
+     --from-literal=rootPassword="$MINIO_SECRET_KEY" \
+     --dry-run=client -o yaml | kubectl apply -f -
+   helm upgrade --install minio minio/minio --version 5.4.0 \
+     --namespace storage-lakehouse --create-namespace \
+     --values helm/minio/values-k3d.yaml --wait --timeout 10m
+   docker compose -f docker-compose.offline.yaml up -d datamart_db
    docker compose -f docker-compose.development.yaml up -d hive-metastore
    docker compose -f docker-compose.spark.yaml up -d
    ```
 
-   Create the `data-lake` and `data-warehouse` buckets in the MinIO console at [localhost:9001](http://localhost:9001). Set `SPARK_IMAGE` in `.env` if you use a different Harbor image tag from the Compose default.
+   The chart creates `data-lake` and `data-warehouse`. Set `SPARK_IMAGE` in `.env` if you use a different Harbor image tag from the Compose default.
 
 2. Prepare Airflow's local values and registry pull Secret using the [Airflow k3d guide](helm/airflow/README-k3d.md). Populate the DAG ConfigMap and install Airflow.
 

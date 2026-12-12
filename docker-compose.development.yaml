@@ -1,3 +1,10 @@
+networks:
+  doan_nyc_network:
+    external: true
+  k3d_data_platform:
+    name: k3d-data-platform-cluster
+    external: true
+
 services:
   trino:
     image: trinodb/trino:476
@@ -17,6 +24,7 @@ services:
       - hive-metastore
     networks:
       - doan_nyc_network
+      - k3d_data_platform
 
   metastore_db:
     container_name: hive-metastore-db
@@ -42,7 +50,7 @@ services:
       HIVE_METASTORE_JDBC_URL: "jdbc:postgresql://metastore_db:5432/${METADATA_DB}"
       HIVE_METASTORE_USER: "${METADATA_USER}"
       HIVE_METASTORE_PASSWORD: "${METADATA_PASSWORD}"
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://minio.172.18.0.3.nip.io:32219
       S3_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
       S3_SECRET_KEY: "${MINIO_SECRET_KEY}"
       S3_PATH_STYLE_ACCESS: "true"
@@ -64,6 +72,7 @@ services:
       - metastore_db
     networks:
       - doan_nyc_network
+      - k3d_data_platform
 
   superset:
     image: nyc-taxi-superset:6.0.0
@@ -125,10 +134,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
-
-networks:
-  doan_nyc_network:
-    external: true
 
 volumes:
   superset-db:

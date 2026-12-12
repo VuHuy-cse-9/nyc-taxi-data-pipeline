@@ -6,10 +6,10 @@ as the query worker, preserves the `datamart`, `dwh`, `silver`, and `cassandra`
 catalogs, and exposes the UI/API through the existing nginx IngressClass.
 
 The datamart catalog connects to the Kubernetes PostgreSQL service at
-`datamart-postgres.data-platform.svc.cluster.local:5432`. The MinIO,
-Hive Metastore, and Cassandra endpoints use the Docker host address
-`192.168.2.21` and their Compose-published ports. Change those endpoints in
-`values-k3d.yaml` if the host address changes. The JMX exporter sidecar and
+`datamart-postgres.data-platform.svc.cluster.local:5432`. MinIO uses the
+Kubernetes service in `storage-lakehouse`; Hive Metastore and Cassandra use
+the Docker host address `192.168.2.21` and their Compose-published ports.
+Change those endpoints in `values-k3d.yaml` if the host address changes. The JMX exporter sidecar and
 chart-provided ServiceMonitor use the Prometheus selector label
 `release: prometheus-stack`.
 

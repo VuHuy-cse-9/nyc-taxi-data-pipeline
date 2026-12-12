@@ -1,10 +1,13 @@
 networks:
   doan_nyc_network:
     external: true
+  k3d_data_platform:
+    name: k3d-data-platform-cluster
+    external: true
 
 services:
   spark-master:
-    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.8}
     cpus: 0.5
     mem_limit: 1g
     ports:
@@ -12,9 +15,6 @@ services:
       - "18081:8080"
     environment:
       MODE: "master"
-      MINIO_ENDPOINT: "minio:9000"
-      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
-      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
       METADATA_URI: "thrift://hive-metastore:9083"
       DATAMART_ENDPOINT: "datamart_db"
     networks:
@@ -25,7 +25,7 @@ services:
       - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro
 
   spark-worker:
-    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.8}
     cpus: 3.0
     mem_limit: 5g
     ports:
@@ -40,6 +40,7 @@ services:
       DATAMART_ENDPOINT: "datamart_db"
     networks:
       - doan_nyc_network
+      - k3d_data_platform
     depends_on:
       - spark-master
     extra_hosts:
@@ -48,7 +49,7 @@ services:
       - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro
 
   spark-connect:
-    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.7}
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.8}
     cpus: 1.5
     mem_limit: 2560m
     ports:
@@ -56,7 +57,7 @@ services:
       - "14040:4040"
     environment:
       MODE: "connect"
-      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ENDPOINT: "http://minio.172.18.0.3.nip.io:32219"
       MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
       MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
       MINIO_SECURE: "false"
@@ -68,6 +69,7 @@ services:
       DATAMART_ENDPOINT: "datamart_db"
     networks:
       - doan_nyc_network
+      - k3d_data_platform
     depends_on:
       - spark-master
       - spark-worker

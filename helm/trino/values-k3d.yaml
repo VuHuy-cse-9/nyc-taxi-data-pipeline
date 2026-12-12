@@ -51,7 +51,7 @@ trino:
       connector.name=delta_lake
       hive.metastore.uri=thrift://192.168.2.21:9083
       fs.native-s3.enabled=true
-      s3.endpoint=http://192.168.2.21:9000
+      s3.endpoint=http://minio.storage-lakehouse.svc.cluster.local:9000
       s3.aws-access-key=${ENV:MINIO_ACCESS_KEY}
       s3.aws-secret-key=${ENV:MINIO_SECRET_KEY}
       s3.path-style-access=true
@@ -62,7 +62,7 @@ trino:
       hive.metastore.uri=thrift://192.168.2.21:9083
       hive.recursive-directories=true
       fs.native-s3.enabled=true
-      s3.endpoint=http://192.168.2.21:9000
+      s3.endpoint=http://minio.storage-lakehouse.svc.cluster.local:9000
       s3.aws-access-key=${ENV:MINIO_ACCESS_KEY}
       s3.aws-secret-key=${ENV:MINIO_SECRET_KEY}
       s3.path-style-access=true

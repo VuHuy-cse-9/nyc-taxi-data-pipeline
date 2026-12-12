@@ -22,7 +22,7 @@ variants launch batch work in the Harbor batch-processor image with
 - Set Airflow Variables for the cross-stack endpoints and credentials:
   `BATCH_PROCESSOR_IMAGE` (for example
   `192.168.2.21:5000/nyc-data-platform/offline-batch-processor:1.42`),
-  `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SPARK_REMOTE`,
+  `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SPARK_REMOTE`,
   `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`,
   `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. `SPARK_REMOTE` must point to the
   Compose Spark Connect endpoint as reachable from Kubernetes; the Compose-only
@@ -42,10 +42,11 @@ the private repository credentials.
 
 Spark remains in Docker Compose in `docker-compose.spark.yaml`. Start the
 offline data services first so the shared external `doan_nyc_network` exists,
-then start the Hive Metastore and Spark separately:
+install MinIO in Kubernetes as described in `helm/minio/README.md`, then start
+the Hive Metastore and Spark separately:
 
 ```bash
-docker compose -f docker-compose.offline.yaml up -d minio datamart_db
+docker compose -f docker-compose.offline.yaml up -d datamart_db
 docker compose -f docker-compose.development.yaml up -d hive-metastore
 docker compose -f docker-compose.spark.yaml up -d
 ```
@@ -54,9 +55,11 @@ Spark's master UI and Connect UI are published on host ports `18081` and
 `14040`; Spark Connect itself is published on host port `15002`. Configure Airflow's
 `SPARK_REMOTE` variable to an address reachable from the Kubernetes pods (for
 this host, typically `sc://192.168.2.21:15002`), not the Compose-only service
-name `spark-connect`. Set MinIO, Hive Metastore, and datamart endpoints to host
-addresses/ports reachable from the cluster as well; Docker Compose service DNS
-names are not visible inside Kubernetes.
+name `spark-connect`. Set the Airflow MinIO access and secret keys to match
+the Kubernetes Secret in `storage-lakehouse`. Kubernetes DAGs use the MinIO
+Service DNS name directly. Hive Metastore and datamart endpoints must still
+use addresses reachable from Spark; Compose service DNS names are not visible
+inside Kubernetes.
 
 ## Install
 

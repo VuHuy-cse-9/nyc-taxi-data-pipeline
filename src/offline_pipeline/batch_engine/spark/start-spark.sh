@@ -31,7 +31,12 @@ elif [ "$MODE" == "connect" ]; then
         --conf spark.hadoop.fs.s3a.path.style.access=true \
         --conf spark.hadoop.fs.s3a.impl=org.apache.hadoop.fs.s3a.S3AFileSystem \
         --conf spark.hadoop.fs.s3a.connection.ssl.enabled="$MINIO_SECURE" \
-        --jars /opt/spark/jars/hadoop-aws-3.4.1.jar,/opt/spark/jars/bundle-2.32.24.jar,/opt/spark/jars/postgresql-42.7.7.jar
+        --conf spark.hadoop.fs.s3a.committer.name=magic \
+        --conf spark.hadoop.fs.s3a.committer.magic.enabled=true \
+        --conf spark.hadoop.mapreduce.outputcommitter.factory.scheme.s3a=org.apache.hadoop.fs.s3a.commit.S3ACommitterFactory \
+        --conf spark.sql.sources.commitProtocolClass=org.apache.spark.internal.io.cloud.PathOutputCommitProtocol \
+        --conf spark.sql.parquet.output.committer.class=org.apache.spark.internal.io.cloud.BindingParquetOutputCommitter \
+        --jars /opt/spark/jars/hadoop-aws-3.4.1.jar,/opt/spark/jars/bundle-2.32.24.jar,/opt/spark/jars/spark-hadoop-cloud_2.13-4.0.2.jar,/opt/spark/jars/postgresql-42.7.7.jar
 else
     echo "Unsupported MODE: $MODE" >&2
     exit 1
