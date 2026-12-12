@@ -7,6 +7,7 @@ from provision_dashboard import (
     build_dashboard_layout,
     build_dashboard_metadata,
     build_online_chart_definitions,
+    build_trino_uri,
     get_or_create_database,
 )
 
@@ -19,12 +20,12 @@ class GetOrCreateDatabaseTests(unittest.TestCase):
         query.filter_by.return_value.one_or_none.return_value = existing_database
         database_model = Mock()
 
-        result = get_or_create_database(database_model, "NYC Taxi Datamart")
+        result = get_or_create_database(database_model, "Trino Query Engine")
 
         self.assertIs(result, existing_database)
         session.query.assert_called_once_with(database_model)
         query.filter_by.assert_called_once_with(
-            database_name="NYC Taxi Datamart"
+            database_name="Trino Query Engine"
         )
         database_model.assert_not_called()
         session.add.assert_not_called()
@@ -48,6 +49,31 @@ class GetOrCreateDatabaseTests(unittest.TestCase):
             database_name="Trino Query Engine"
         )
         session.add.assert_called_once_with(new_database)
+
+
+class TrinoConnectionTests(unittest.TestCase):
+    @patch.dict(
+        "os.environ",
+        {
+            "TRINO_USERNAME": "superset",
+            "TRINO_HOST": "trino",
+            "TRINO_PORT": "8080",
+            "TRINO_CATALOG": "datamart",
+        },
+        clear=True,
+    )
+    def test_connection_uri_targets_trino_datamart_catalog(self):
+        self.assertEqual(
+            build_trino_uri(), "trino://superset@trino:8080/datamart/public"
+        )
+
+    def test_online_dataset_query_uses_trino_compatible_sql(self):
+        from provision_dashboard import ONLINE_FEATURE_SQL
+
+        self.assertIn("datamart.public.online_feature", ONLINE_FEATURE_SQL)
+        self.assertIn("row_number() OVER", ONLINE_FEATURE_SQL)
+        self.assertNotIn("DISTINCT ON", ONLINE_FEATURE_SQL)
+        self.assertNotIn("ctid", ONLINE_FEATURE_SQL)
 
 
 class DashboardDefinitionTests(unittest.TestCase):

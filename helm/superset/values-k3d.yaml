@@ -77,11 +77,10 @@ superset:
   extraEnv:
     SUPERSET_CONFIG_PATH: /app/pythonpath_docker/superset_config.py
     PYTHONPATH: /app/pythonpath_docker
-    DATAMART_HOST: datamart-postgres.data-platform.svc.cluster.local
-    DATAMART_PORT: "5432"
     TRINO_HOST: trino.trino.svc.cluster.local
     TRINO_PORT: "8080"
     TRINO_USERNAME: superset
+    TRINO_CATALOG: datamart
     SERVER_STATSD_HOST: superset-statsd-exporter
     SERVER_STATSD_PORT: "9125"
     SERVER_STATSD_PREFIX: superset
