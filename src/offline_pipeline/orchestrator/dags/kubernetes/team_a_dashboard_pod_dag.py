@@ -82,7 +82,7 @@ with DAG(
     )
     aggregate_env = {
         **build_partition_env(),
-        "MINIO_ENDPOINT": "{{ var.value.MINIO_ENDPOINT }}",
+        "MINIO_ENDPOINT": "minio.storage-lakehouse.svc.cluster.local:9000",
         "MINIO_ACCESS_KEY": "{{ var.value.MINIO_ACCESS_KEY }}",
         "MINIO_SECRET_KEY": "{{ var.value.MINIO_SECRET_KEY }}",
         "SPARK_REMOTE": "{{ var.value.SPARK_REMOTE }}",

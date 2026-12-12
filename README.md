@@ -30,7 +30,7 @@ This platform processes New York City taxi trip records for analytics and machin
 | Runtime | Services |
 | --- | --- |
 | Kubernetes (k3d) | NGINX Ingress, Airflow, Confluent Platform, Debezium Connect, Flink, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack |
-| Docker Compose | MinIO, Hive Metastore, Spark and Spark Connect, Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
+| Docker Compose | Hive Metastore, Spark and Spark Connect, Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
 | Optional serving | The Feast online and offline APIs have a Helm chart. The repository also provides a Compose setup for Feast backing services and the ride forecast API. |
 
 The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB.
@@ -141,17 +141,25 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
 
 ### Deploy the offline pipeline
 
-1. Populate the repository-root `.env` with the MinIO and datamart settings. Create the shared Docker network if needed. Start the Compose services that back the Kubernetes workloads.
+1. Populate the repository-root `.env` with the MinIO and datamart settings. Install MinIO in Kubernetes using the [MinIO Helm guide](helm/minio/README.md), then start the Compose services that back the Kubernetes workloads.
 
    ```bash
    docker network inspect doan_nyc_network >/dev/null 2>&1 \
      || docker network create doan_nyc_network
-   docker compose -f docker-compose.offline.yaml up -d minio
+   kubectl create namespace storage-lakehouse --dry-run=client -o yaml | kubectl apply -f -
+   kubectl -n storage-lakehouse create secret generic minio-root-credentials \
+     --from-literal=rootUser="$MINIO_ACCESS_KEY" \
+     --from-literal=rootPassword="$MINIO_SECRET_KEY" \
+     --dry-run=client -o yaml | kubectl apply -f -
+   helm upgrade --install minio minio/minio --version 5.4.0 \
+     --namespace storage-lakehouse --create-namespace \
+     --values helm/minio/values-k3d.yaml --wait --timeout 10m
+   docker compose -f docker-compose.offline.yaml up -d datamart_db
    docker compose -f docker-compose.development.yaml up -d hive-metastore
    docker compose -f docker-compose.spark.yaml up -d
    ```
 
-   Create the `data-lake` and `data-warehouse` buckets in the MinIO console at [localhost:9001](http://localhost:9001). Set `SPARK_IMAGE` in `.env` if you use a different Harbor image tag from the Compose default.
+   The chart creates `data-lake` and `data-warehouse`. Set `SPARK_IMAGE` in `.env` if you use a different Harbor image tag from the Compose default.
 
 2. Prepare Airflow's local values and registry pull Secret using the [Airflow k3d guide](helm/airflow/README-k3d.md). Populate the DAG ConfigMap and install Airflow.
 
@@ -165,7 +173,7 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
    kubectl get pods,ingress -n airflow
    ```
 
-3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://<docker-host>:15002`, and the MinIO and datamart settings. The dashboard write runs through Spark Connect, so the PostgreSQL endpoint passed to that job must also be reachable from Spark on the Docker network. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
+3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://<docker-host>:15002`, MinIO credentials matching the `storage-lakehouse` Secret, and the datamart settings. Kubernetes DAGs use the MinIO Service DNS name. The dashboard write runs through Spark Connect, so the PostgreSQL endpoint passed to that job must also be reachable from Spark on the Docker network. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
 
 ## Online pipeline
 

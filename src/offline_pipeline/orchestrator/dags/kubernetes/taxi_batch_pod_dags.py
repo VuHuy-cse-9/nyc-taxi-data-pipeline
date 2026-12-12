@@ -30,7 +30,7 @@ def build_batch_env(taxi_type):
         "DATASOURCE_TO_DOWNLOAD": taxi_type,
         "INGESTION_YEAR": "{{ data_interval_start.year }}",
         "INGESTION_MONTH": "{{ '%02d' % data_interval_start.month }}",
-        "MINIO_ENDPOINT": "{{ var.value.MINIO_ENDPOINT }}",
+        "MINIO_ENDPOINT": "minio.storage-lakehouse.svc.cluster.local:9000",
         "MINIO_ACCESS_KEY": "{{ var.value.MINIO_ACCESS_KEY }}",
         "MINIO_SECRET_KEY": "{{ var.value.MINIO_SECRET_KEY }}",
         "SPARK_REMOTE": "{{ var.value.SPARK_REMOTE }}",

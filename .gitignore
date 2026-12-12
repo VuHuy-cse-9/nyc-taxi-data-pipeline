@@ -37,6 +37,8 @@ helm/*
 !helm/flink-operator/**
 !helm/feast-api/
 !helm/feast-api/**
+!helm/minio/
+!helm/minio/**
 !helm/debezium/
 !helm/debezium/**
 !helm/ingress-nginx/
