@@ -3,7 +3,7 @@
 This directory contains the upstream Apache Airflow Helm chart pinned to chart
 1.19.0 / Airflow 3.1.7 and the local k3d overrides in `values-k3d.yaml`. This
 matches the Airflow version and FAB auth manager used by
-`docker-compose.offline.yaml`. The Kubernetes deployment uses
+`local/docker-compose.offline.yaml`. The Kubernetes deployment uses
 `KubernetesExecutor`; task pods use the Airflow image, while the Kubernetes DAG
 variants launch batch work in the Harbor batch-processor image with
 `KubernetesPodOperator`.

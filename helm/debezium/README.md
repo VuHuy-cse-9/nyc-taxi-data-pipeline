@@ -15,7 +15,7 @@ stored in Kafka, and the worker itself is stateless.
   3.0.0.Final worker, which bundles the PostgreSQL and MongoDB source plugins.
   Its REST API is internal except for the nginx ingress host
   `debezium-connect.localhost`.
-- `docker-compose.source.yaml` starts the two Debezium connectors by making
+- `local/docker-compose.source.yaml` starts the two Debezium connectors by making
   HTTP requests through that ingress. The Cassandra connector continues to
   run as a separate Compose service built from the Cassandra image. It shares
   Cassandra's network namespace and writes straight to Kafka. Cassandra has a
@@ -96,7 +96,7 @@ Once the Debezium Connect worker is Ready and `.env` has the database values,
 start the sources and generators:
 
 ```bash
-docker compose -f docker-compose.source.yaml up -d --build
+docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
 kubectl get pods -n debezium-ns
 kubectl get kafkatopics -n confluent
 curl -H 'Host: debezium-connect.localhost' http://localhost:8080/connectors
@@ -136,5 +136,5 @@ helm template debezium-operator debezium/debezium-operator \
 kubectl apply --dry-run=server -f helm/debezium/operator-resources.yaml
 kubectl apply --dry-run=server -f helm/debezium/connect-and-ingress.yaml
 kubectl apply --dry-run=server -f helm/debezium/topics.yaml
-docker compose -f docker-compose.source.yaml config --quiet
+docker compose --project-directory . -f local/docker-compose.source.yaml config --quiet
 ```

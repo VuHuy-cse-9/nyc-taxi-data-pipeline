@@ -1,5 +1,17 @@
 # NYC Taxi Data Platform
 
+## Local Docker Compose stacks
+
+The repository-level Compose files are in [`local/`](local/). Run commands from the repository root and set `--project-directory .` so bind mounts and build contexts continue to resolve from the repository root. For example:
+
+```bash
+docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
+docker compose --project-directory . -f local/docker-compose.source.yaml ps
+docker compose --project-directory . -f local/docker-compose.source.yaml down
+```
+
+Use the same command pattern with `local/docker-compose.<stack>.yaml` for `development`, `feast`, `harbor`, `jenkins`, `offline`, `serving`, `spark`, or `stream`.
+
 This platform processes New York City taxi trip records for analytics and machine learning. Airflow schedules historical processing in Spark, while Debezium, Kafka, and Flink process changes from simulated taxi providers. Trino and Superset provide SQL access and dashboards. Feast defines features for training and inference.
 
 ## Contents
@@ -200,7 +212,7 @@ The demo simulates three customer companies. Each generator represents a company
 
 - **PostgreSQL** enables `wal_level=logical`. Debezium uses `pgoutput`, the `debezium_green_taxi` replication slot, and a filtered publication for `public.green_taxi`.
 - **MongoDB** runs a single-member replica set named `rs0`. It advertises `K8S_SOURCE_DB_HOST` so the source connector can open a change stream for `datasource3.fhvhv_taxi` from Kubernetes. A one-shot Compose service registers both source connectors through the Connect REST API. [Debezium deployment guide](helm/debezium/README.md)
-- **Cassandra** enables `cdc_enabled: true` on the node and `cdc=true` on the Yellow Taxi table. The dashed arrow shows the file access the standalone connector needs for ongoing capture. The checked-in Compose file shares Cassandra's network namespace with the connector and mounts `cassandra_data` only on the database service, so the connector needs a shared mount to read the CDC files. [Source Compose configuration](docker-compose.source.yaml)
+- **Cassandra** enables `cdc_enabled: true` on the node and `cdc=true` on the Yellow Taxi table. The dashed arrow shows the file access the standalone connector needs for ongoing capture. The checked-in Compose file shares Cassandra's network namespace with the connector and mounts `cassandra_data` only on the database service, so the connector needs a shared mount to read the CDC files. [Source Compose configuration](local/docker-compose.source.yaml)
 
 ### Flink jobs
 
@@ -228,7 +240,7 @@ The [Flink Web UI](http://flink.localhost:8080) routes to the `online-taxi-featu
 2. Deploy the source Connect worker, ingress, and raw topics using the [Debezium deployment guide](helm/debezium/README.md). Fill in `.env` using [.env.example](.env.example), including `K8S_SOURCE_DB_HOST` so the Kubernetes worker can reach the host databases and the MongoDB replica-set address. Once both Connect workers are ready and the datamart table exists, start the generators and the connector registration services.
 
    ```bash
-   docker compose -f docker-compose.source.yaml up -d --build
+   docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
    kubectl get pods -n debezium-ns
    kubectl get kafkatopics -n confluent
    curl -fsS http://debezium-connect.localhost:8080/connectors

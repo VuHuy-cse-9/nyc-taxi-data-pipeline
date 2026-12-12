@@ -1,12 +1,12 @@
 # Guide
 
-The `flink-job-init` service in `docker-compose.stream.yaml` waits for the
+The `flink-job-init` service in `local/docker-compose.stream.yaml` waits for the
 JobManager and a TaskManager, packages the Python dependencies, then submits
 three source preprocessing jobs followed by the online feature job. Start the
 streaming stack with:
 
 ```bash
-docker compose -f docker-compose.stream.yaml up -d
+docker compose --project-directory . -f local/docker-compose.stream.yaml up -d
 ```
 
 The source jobs validate required trip fields and write normalized records to

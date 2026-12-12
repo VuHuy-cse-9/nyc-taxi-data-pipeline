@@ -1,7 +1,7 @@
 # Confluent Platform on Kubernetes with CFK
 
 This directory contains CFK-managed resources for the single-broker
-ZooKeeper-based Confluent Platform 7.9.2 stack in `docker-compose.stream.yaml`.
+ZooKeeper-based Confluent Platform 7.9.2 stack in `local/docker-compose.stream.yaml`.
 It follows this repository's convention of installing the upstream chart from
 its Helm repository and keeping environment resources beside deployment
 instructions. CFK 3.4.0 supports Confluent Platform 7.9.x. The operator chart
@@ -85,7 +85,7 @@ before exposing them outside the developer cluster.
 | `connect` 7.9.2, JSON converters, schemas enabled, worker topics, plugin path `/etc/kafka-connect/jars` | CFK `Connect`; worker settings are retained. `Dockerfile.kafka-connect-jdbc` packages the ignored local Confluent JDBC sink and PostgreSQL driver JARs so the existing `online-feature-sink` configuration can run in Kubernetes. |
 | `control-center` 7.9.2; Connect and Schema Registry links; replication factor 1 | CFK `ControlCenter`, internal dependencies, persistent volume, and nginx ingress. |
 | `kafka-clean-topic-init` | Three CFK `KafkaTopic` resources with one partition and one replica. |
-| `debezium` Connect 3.0.0.Final and `debezium-ui` 2.2 | The official Debezium Server operator chart, the Connect 3.0.0.Final worker, and the nginx REST ingress are described in `helm/debezium/`. The Connect worker contains PostgreSQL and MongoDB plugins; source connector registration is performed by `docker-compose.source.yaml`. The UI remains a separate Deployment in `confluent`. |
+| `debezium` Connect 3.0.0.Final and `debezium-ui` 2.2 | The official Debezium Server operator chart, the Connect 3.0.0.Final worker, and the nginx REST ingress are described in `helm/debezium/`. The Connect worker contains PostgreSQL and MongoDB plugins; source connector registration is performed by `local/docker-compose.source.yaml`. The UI remains a separate Deployment in `confluent`. |
 | Published ports 9092/9101, 8081, 8083, 8084, 9021 | HTTP services use nginx ingress where appropriate. Kafka binary traffic uses the internal listener for Kubernetes components and nginx TCP port/NodePort 30092 for the Cassandra Compose producer. |
 
 Compose uses plaintext listeners. CFK's managed internal listener and
@@ -164,7 +164,7 @@ for `window_start` and `window_end` and no key column.
 kubectl exec -i -n data-platform datamart-postgres-0 -- sh -lc \
   'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < helm/postgres/online_feature.sql
-docker compose -f docker-compose.source.yaml up -d
+docker compose --project-directory . -f local/docker-compose.source.yaml up -d
 curl -H 'Host: kafka-connect.localhost' \
   http://localhost:8080/connectors/online-feature-sink/status
 kubectl exec -n data-platform datamart-postgres-0 -- sh -lc \

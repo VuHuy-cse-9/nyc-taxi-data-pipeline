@@ -7,14 +7,14 @@ Feast reads the Flink aggregate table `datamart.public.online_feature` through T
 Start the offline stack and Trino first. Trino must expose its PostgreSQL-backed `datamart` catalog and the shared `doan_nyc_network` must be available. Feast also uses the `silver` Hive catalog to upload temporary entity dataframes for historical retrieval, so the configured dataset schema (default `default`) must exist and permit creating tables. The root `.env` must define `DATAMART_DB`, `DATAMART_USER`, and `DATAMART_PASSWORD` for Trino's catalog. The Feast Compose stack starts a separate PostgreSQL service for registry metadata, persists it in the `feast_registry_data` volume, and exposes it on host port 5435. Set `FEAST_REGISTRY_DB`, `FEAST_REGISTRY_USER`, and `FEAST_REGISTRY_PASSWORD` in `.env`; `FEAST_REGISTRY_ENDPOINT` and `FEAST_REGISTRY_PORT` default to `feast-registry-db` and `5432` for container access. Trino connection settings default to `FEAST_TRINO_HOST=trino`, `FEAST_TRINO_PORT=8080`, `FEAST_TRINO_CATALOG=silver`, `FEAST_TRINO_USER=feast`, and `FEAST_TRINO_DATASET=default`.
 
 ```bash
-docker compose -f docker-compose.offline.yaml up -d datamart_db
-docker compose -f docker-compose.development.yaml up -d trino
-docker compose -f docker-compose.feast.yaml up -d --build
+docker compose --project-directory . -f local/docker-compose.offline.yaml up -d datamart_db
+docker compose --project-directory . -f local/docker-compose.development.yaml up -d trino
+docker compose --project-directory . -f local/docker-compose.feast.yaml up -d --build
 ```
 
 `feast-init` runs `feast apply` from the server repository to register definitions in PostgreSQL. Trino and `datamart.public.online_feature` must already be reachable before starting this Compose stack. The `feast_materialization_dag` Airflow DAG runs hourly and calls `feast materialize-incremental` to load new rows through Trino into Redis. Its first run backfills the feature view's TTL (currently 365 days); subsequent runs advance from Feast's recorded materialization position. Ensure the Airflow Docker worker can access `/var/run/docker.sock`, the `doan_nyc_network`, and the locally built `feast-feature-server:latest` image. Set Airflow Variables `FEAST_TRINO_HOST`, `FEAST_TRINO_PORT`, `FEAST_REGISTRY_ENDPOINT`, `FEAST_REGISTRY_PORT`, `FEAST_REGISTRY_DB`, `FEAST_REGISTRY_USER`, and `FEAST_REGISTRY_PASSWORD`. For the local Compose network, use `trino` and `8080` for the Trino host and port. The registry endpoint must resolve on the shared Docker network (normally `feast-registry-db:5432`).
 
-Redis is exposed on host port 6380, keeping the offline stack's Celery Redis service on port 6379 undisturbed. The registry gRPC server, online HTTP feature server, and offline Arrow Flight server are exposed on ports 6570, 6566, and 8815 for local SDK clients. The ride forecasting API is maintained separately in `src/development/ride_forcaster_app/` and deployed with `docker-compose.serving.yaml`. These Compose ports are for local development; production deployments should place the services behind authenticated, TLS-enabled networking.
+Redis is exposed on host port 6380, keeping the offline stack's Celery Redis service on port 6379 undisturbed. The registry gRPC server, online HTTP feature server, and offline Arrow Flight server are exposed on ports 6570, 6566, and 8815 for local SDK clients. The ride forecasting API is maintained separately in `src/development/ride_forcaster_app/` and deployed with `local/docker-compose.serving.yaml`. These Compose ports are for local development; production deployments should place the services behind authenticated, TLS-enabled networking.
 
 ## Train a model
 

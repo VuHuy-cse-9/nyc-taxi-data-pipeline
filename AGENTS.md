@@ -19,9 +19,9 @@ Use Python 3.9+ and UV. Install only the stack you need because the optional dep
 uv sync --extra batch --extra orchestrator       # batch processing and Airflow dependencies
 uv sync --extra stream       # PyFlink streaming dependencies
 uv sync --extra feature-store       # Feast and feature-store dependencies
-docker compose -f docker-compose.development.yaml up -d
-docker compose -f docker-compose.offline.yaml up -d
-docker compose -f docker-compose.stream.yaml up -d
+docker compose --project-directory . -f local/docker-compose.development.yaml up -d
+docker compose --project-directory . -f local/docker-compose.offline.yaml up -d
+docker compose --project-directory . -f local/docker-compose.stream.yaml up -d
 ```
 
 Run batch modules from `src/offline_pipeline/batch_engine/`, for example `uv run -m ingest.ingest`. Submit the streaming job from `src/online_pipeline/stream_engine/` with `flink run -m localhost:8090 -py main.py --pyFiles deps.zip`. Apply Feast definitions from `src/development/feature_store/feature_repo/` using `feast apply`.

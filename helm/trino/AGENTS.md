@@ -7,7 +7,7 @@ upstream dependency templates under `charts/trino-1.40.0.tgz`.
 ## Chart and Compose mapping
 
 - `Chart.yaml` pins upstream chart `trino` 1.40.0, whose application version is
-  Trino 476. Keep the app version aligned with `docker-compose.development.yaml`
+  Trino 476. Keep the app version aligned with `local/docker-compose.development.yaml`
   unless the project intentionally upgrades Trino.
 - `values-k3d.yaml` is the local k3d profile. It runs a coordinator-only cluster
   and enables work on the coordinator, matching the Compose single-node setup.

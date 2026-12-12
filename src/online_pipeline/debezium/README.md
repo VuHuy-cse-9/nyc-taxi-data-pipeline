@@ -2,7 +2,7 @@
 
 Connector JSON files are templates. `run-all.sh` expands them from the environment before submitting them to Kafka Connect, so credentials are not stored in the connector files.
 
-The `debezium-init` service in `docker-compose.stream.yaml` passes these variables from the project `.env` file:
+The `debezium-init` service in `local/docker-compose.stream.yaml` passes these variables from the project `.env` file:
 
 - `DATASOURCE1_DB`, `DATASOURCE1_USER`, and `DATASOURCE1_PASSWORD` for the green taxi PostgreSQL source.
 - `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`, and `DATAMART_PASSWORD` for the PostgreSQL sink.
@@ -20,7 +20,7 @@ The Compose startup dependencies wait for the PostgreSQL health check and MongoD
 
 To diagnose this path:
 
-1. Check `docker compose -f docker-compose.source.yaml ps` and confirm `green_taxi_datasource` and `fhvhv_taxi_datasource` are healthy.
+1. Check `docker compose --project-directory . -f local/docker-compose.source.yaml ps` and confirm `green_taxi_datasource` and `fhvhv_taxi_datasource` are healthy.
 2. Check both connector task states through the Debezium ingress:
 
    ```bash

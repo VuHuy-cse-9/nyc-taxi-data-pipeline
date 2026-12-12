@@ -9,10 +9,10 @@
 Install dependencies from the repository root with `uv sync --extra feature-store`. Start the Feast services with:
 
 ```bash
-docker compose -f docker-compose.feast.yaml up -d --build
+docker compose --project-directory . -f local/docker-compose.feast.yaml up -d --build
 ```
 
-From `src/development/feature_store/feature_repo/`, run `feast apply` after changing definitions. Materialization is scheduled by the Airflow Feast DAG. The Feast online, offline, and registry services use ports 6566, 8815, and 6570. Run the ride inference API from `src/development/ride_forcaster_app/` using `docker-compose.serving.yaml`.
+From `src/development/feature_store/feature_repo/`, run `feast apply` after changing definitions. Materialization is scheduled by the Airflow Feast DAG. The Feast online, offline, and registry services use ports 6566, 8815, and 6570. Run the ride inference API from `src/development/ride_forcaster_app/` using `local/docker-compose.serving.yaml`.
 
 ## API and Feature Conventions
 

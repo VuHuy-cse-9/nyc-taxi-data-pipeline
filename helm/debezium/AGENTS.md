@@ -18,7 +18,7 @@ is stateless; its connector offsets and configs live in Kafka.
 
 Use the installation order in `README.md`: install the operator, apply its
 resource settings, deploy the Connect worker, then ensure CFK topics and
-ingress are ready before starting `docker-compose.source.yaml`.
+ingress are ready before starting `local/docker-compose.source.yaml`.
 
 ```bash
 kubectl config current-context

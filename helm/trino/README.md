@@ -1,7 +1,7 @@
 # Trino on k3d
 
 This wrapper installs the official Trino community chart 1.40.0 and Trino
-476, matching `docker-compose.development.yaml`. It runs the single coordinator
+476, matching `local/docker-compose.development.yaml`. It runs the single coordinator
 as the query worker, preserves the `datamart`, `dwh`, `silver`, and `cassandra`
 catalogs, and exposes the UI/API through the existing nginx IngressClass.
 

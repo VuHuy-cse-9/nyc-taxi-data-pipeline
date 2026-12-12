@@ -5,9 +5,9 @@ This FastAPI application retrieves online features through Feast's SDK and the c
 Start the offline and Feast stacks before starting the serving stack:
 
 ```bash
-docker compose -f docker-compose.offline.yaml up -d datamart_db
-docker compose -f docker-compose.feast.yaml up -d --build
-docker compose -f docker-compose.serving.yaml up -d --build
+docker compose --project-directory . -f local/docker-compose.offline.yaml up -d datamart_db
+docker compose --project-directory . -f local/docker-compose.feast.yaml up -d --build
+docker compose --project-directory . -f local/docker-compose.serving.yaml up -d --build
 ```
 
 The API is available at `http://localhost:8999`. For example:

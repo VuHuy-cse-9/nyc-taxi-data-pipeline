@@ -8,10 +8,10 @@ uv sync --extra stream
 
 # Streaming pipeline
 ## Start the source databases and data generators
-docker compose -f docker-compose.source.yaml up -d
+docker compose --project-directory . -f local/docker-compose.source.yaml up -d
 
 ## Start the online pipeline services
-docker compose -f docker-compose.stream.yaml up -d
+docker compose --project-directory . -f local/docker-compose.stream.yaml up -d
 cd src/online_pipeline/stream_engine && python3 main.py
 
 ## Note on MongoDB setup

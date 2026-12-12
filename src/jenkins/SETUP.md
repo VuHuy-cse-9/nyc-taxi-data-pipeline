@@ -68,7 +68,7 @@ ID, then start the stack:
 ```bash
 export JENKINS_AGENT_SSH_PUBKEY_FILE="$HOME/.ssh/jenkins_agent_key.pub"
 export DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
-docker compose -f docker-compose.jenkins.yaml up -d --build
+docker compose --project-directory . -f local/docker-compose.jenkins.yaml up -d --build
 ```
 
 The agent provides `localhost:5000` for Harbor login by forwarding that port to

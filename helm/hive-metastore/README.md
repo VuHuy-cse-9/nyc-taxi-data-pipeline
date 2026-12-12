@@ -31,7 +31,7 @@ To move an existing Compose metastore's catalog data, start its PostgreSQL
 service and migrate the database after deploying this chart:
 
 ```bash
-docker compose -f docker-compose.development.yaml up -d metastore_db
+docker compose --project-directory . -f local/docker-compose.development.yaml up -d metastore_db
 ./helm/hive-metastore/migrate-compose-metastore.sh data-platform
 ```
 
