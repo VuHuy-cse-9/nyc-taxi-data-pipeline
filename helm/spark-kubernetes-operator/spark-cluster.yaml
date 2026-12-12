@@ -34,6 +34,17 @@ spec:
             - name: worker
               image: localhost:5000/nyc-data-platform/offline-spark:1.8
               imagePullPolicy: Never
+              env:
+                - name: MINIO_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-root-credentials
+                      key: rootUser
+                - name: MINIO_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-root-credentials
+                      key: rootPassword
               resources:
                 requests:
                   cpu: 500m
