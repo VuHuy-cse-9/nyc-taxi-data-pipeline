@@ -35,8 +35,8 @@ The overview predates the k3d Feast deployment. See the runtime table below for 
 
 | Runtime | Services |
 | --- | --- |
-| Kubernetes (k3d) | NGINX Ingress, Airflow, Confluent Platform, Debezium Connect, Flink, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack. Feast Online and Offline APIs and persistent Redis run in the optional `feature-store` deployment. |
-| Docker Compose | MinIO, Hive Metastore, Spark and Spark Connect, Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
+| Kubernetes (k3d) | NGINX Ingress, Airflow, Apache Spark Operator with Spark Connect, Confluent Platform, Debezium Connect, Flink, MinIO, Hive Metastore, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack. Feast Online and Offline APIs and persistent Redis run in the optional `feature-store` deployment. |
+| Docker Compose | Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
 | Docker Compose serving | Optional Feast services and the ride forecast API |
 
 The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB.
@@ -116,23 +116,21 @@ Trino queries the lake and warehouse through Hive Metastore and exposes the data
 
 ### Spark cluster
 
-The Compose stack runs a Spark Connect server, a standalone master, and one worker. Spark Connect hosts the driver. The master allocates executor resources on the worker, and the driver schedules tasks on the executors.
+The Apache Spark Kubernetes Operator manages a standalone master, one worker, and a long-running Spark Connect server in Kubernetes. Spark Connect hosts the driver, the master allocates executor resources on the worker, and the driver schedules tasks on the executor. The chart and resource manifests are in [helm/spark-kubernetes-operator](helm/spark-kubernetes-operator/README.md).
 
 [![An Airflow task pod submits jobs to Spark Connect, and the standalone master allocates executors on the worker](assets/readme-diagrams/spark-cluster.png)](assets/readme-diagrams/spark-cluster.png)
 
 [Editable draw.io diagram](assets/readme-diagrams/spark-cluster.drawio)
 
-The [Spark Master UI](http://localhost:18081) lists workers and applications. The example below shows one registered worker.
+The Spark Master UI lists workers and applications. Open it locally with `kubectl -n spark port-forward service/spark-cluster-master-svc 18081:8080`, then visit [http://localhost:18081](http://localhost:18081). The example below shows one registered worker.
 
 ![Spark Master UI showing one active worker and the running and completed application tables](assets/section3/image3.png)
 
 ### Deploy the offline pipeline
 
-1. Populate the repository-root `.env` with the MinIO and datamart settings. Install MinIO in Kubernetes using the [MinIO Helm guide](helm/minio/README.md), then start the Compose services that back the Kubernetes workloads.
+1. Populate the repository-root `.env` with the MinIO and datamart settings. Install MinIO in Kubernetes using the [MinIO Helm guide](helm/minio/README.md), then deploy the Spark Operator and its Spark cluster and Connect resources.
 
    ```bash
-   docker network inspect doan_nyc_network >/dev/null 2>&1 \
-     || docker network create doan_nyc_network
    kubectl create namespace storage-lakehouse --dry-run=client -o yaml | kubectl apply -f -
    kubectl -n storage-lakehouse create secret generic minio-root-credentials \
      --from-literal=rootUser="$MINIO_ACCESS_KEY" \
@@ -141,12 +139,28 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
    helm upgrade --install minio minio/minio --version 5.4.0 \
      --namespace storage-lakehouse --create-namespace \
      --values helm/minio/values-k3d.yaml --wait --timeout 10m
-   docker compose -f docker-compose.offline.yaml up -d datamart_db
-   docker compose -f docker-compose.development.yaml up -d hive-metastore
-   docker compose -f docker-compose.spark.yaml up -d
+   kubectl create namespace data-platform --dry-run=client -o yaml | kubectl apply -f -
+   ./helm/hive-metastore/create-secrets.sh data-platform
+   helm upgrade --install hive-metastore helm/hive-metastore \
+     --namespace data-platform --values helm/hive-metastore/values-k3d.yaml \
+     --wait --timeout 10m
+   kubectl apply -f helm/postgres/datamart-postgres-secret.yaml
+   helm upgrade --install datamart helm/postgres \
+     --namespace data-platform --values helm/postgres/values-k3d.yaml --wait
+   k3d image import localhost:5000/nyc-data-platform/offline-spark:1.8 \
+     --cluster data-platform-cluster
+   helm upgrade --install spark-operator helm/spark-kubernetes-operator \
+     --namespace spark --create-namespace \
+     --values helm/spark-kubernetes-operator/values-k3d.yaml --wait --timeout 5m
+   kubectl get secret minio-root-credentials -n storage-lakehouse -o json \
+     | python3 -c 'import json,sys; s=json.load(sys.stdin); s["metadata"]["namespace"]="spark"; s["metadata"]["resourceVersion"]=""; s["metadata"].pop("uid",None); s["metadata"].pop("creationTimestamp",None); print(json.dumps(s))' \
+     | kubectl apply -f -
+   kubectl apply -f helm/spark-kubernetes-operator/spark-cluster.yaml
+   kubectl apply -f helm/spark-kubernetes-operator/spark-connect.yaml
+   kubectl apply -f helm/spark-kubernetes-operator/spark-connect-service.yaml
    ```
 
-   The chart creates `data-lake` and `data-warehouse`. Set `SPARK_IMAGE` in `.env` if you use a different Harbor image tag from the Compose default.
+   The MinIO chart creates `data-lake` and `data-warehouse`. Rebuild and import the Spark image if you use a different version from the manifest.
 
 2. Prepare Airflow's local values and registry pull Secret using the [Airflow k3d guide](helm/airflow/README-k3d.md). Populate the DAG ConfigMap and install Airflow.
 
@@ -164,7 +178,7 @@ The [Spark Master UI](http://localhost:18081) lists workers and applications. Th
 
    When refreshing DAG files through the ConfigMap alone, restart the Airflow DAG processor with `kubectl -n airflow rollout restart deployment/airflow-dag-processor` so its `subPath` mounts pick up the new files.
 
-3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://<docker-host>:15002`, and the MinIO and datamart settings. The dashboard write runs through Spark Connect, so the PostgreSQL endpoint passed to that job must also be reachable from Spark on the Docker network. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
+3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://spark-connect.spark.svc.cluster.local:15002`, and the MinIO and datamart settings. Spark and Airflow can reach the datamart through its Kubernetes Service. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
 
 ## Online pipeline
 
@@ -376,7 +390,7 @@ kubectl get pods,ingress -n monitoring
 kubectl get servicemonitors -A -l release=prometheus-stack
 ```
 
-For Spark monitoring, check that the published Compose metrics ports and Docker gateway address match the [Spark scrape overlay](helm/kube-prometheus-stack/values-spark.yaml). Add `-f helm/kube-prometheus-stack/values-spark.yaml` to the Helm command and apply the dashboard with `kubectl apply -k src/observability/grafana/spark`.
+The existing [Spark scrape overlay](helm/kube-prometheus-stack/values-spark.yaml) targets the former Compose metrics ports and Docker gateway. Update its targets and add Kubernetes scrape discovery before enabling Spark monitoring for this deployment.
 
 Open [Grafana](http://grafana.localhost:8080) and run the Prometheus query `up` in Explore to check each expected target. A value of `1` means Prometheus can scrape it. For missing Kubernetes targets, check the ServiceMonitor label, selected Service, and named metrics port.
 

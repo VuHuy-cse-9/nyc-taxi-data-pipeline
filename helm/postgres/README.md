@@ -26,7 +26,8 @@ The chart is vendored so the local Secret-backed environment and probe changes
 are reproducible. Do not overwrite the vendored directory with `helm pull`
 without reapplying those local template changes.
 
-Spark Connect and the Compose datamart endpoints are reached from Kubernetes
-via the Docker host's LAN address. MinIO is now installed in the
-`storage-lakehouse` namespace; Kubernetes workloads should use its Service
-DNS. The current k3d host address is `192.168.2.21` for the Compose services.
+Spark Connect and the datamart are Kubernetes Services. Configure batch jobs
+with `sc://spark-connect.spark.svc.cluster.local:15002` and
+`datamart-postgres.data-platform.svc.cluster.local:5432`. MinIO is installed in
+the `storage-lakehouse` namespace; Kubernetes workloads should use its Service
+DNS name.

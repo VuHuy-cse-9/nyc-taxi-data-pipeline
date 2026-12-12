@@ -55,3 +55,5 @@ helm/airflow/values-local.yaml
 !helm/trino/**
 !helm/hive-metastore/
 !helm/hive-metastore/**
+!helm/spark-kubernetes-operator/
+!helm/spark-kubernetes-operator/**

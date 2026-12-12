@@ -24,9 +24,9 @@ variants launch batch work in the Harbor batch-processor image with
   `192.168.2.21:5000/nyc-data-platform/offline-batch-processor:1.42`),
   `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SPARK_REMOTE`,
   `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`,
-  `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. `SPARK_REMOTE` must point to the
-  Compose Spark Connect endpoint as reachable from Kubernetes; the Compose-only
-  hostname `spark-connect` will not resolve in the cluster.
+  `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
+  `sc://spark-connect.spark.svc.cluster.local:15002` for the Spark Connect
+  Service in Kubernetes.
 - A `feast-runtime-credentials` Secret must exist in `airflow` so the Feast
   materialization task pod can read PostgreSQL credentials and the registry
   URL. Create or refresh it with
@@ -40,26 +40,18 @@ the chart values if a new file needs a dedicated subPath mount. For a
 continuously synced deployment, configure git-sync with a Kubernetes Secret for
 the private repository credentials.
 
-Spark remains in Docker Compose in `docker-compose.spark.yaml`. Start the
-offline data services first so the shared external `doan_nyc_network` exists,
-install MinIO in Kubernetes as described in `helm/minio/README.md`, then start
-the Hive Metastore and Spark separately:
+Spark runs in Kubernetes through the chart and manifests in
+`helm/spark-kubernetes-operator/README.md`. Install MinIO as described in
+`helm/minio/README.md`, then install the operator and apply the Spark resources
+using that guide. The guide also copies MinIO credentials into the `spark`
+namespace without printing the values.
 
-```bash
-docker compose -f docker-compose.offline.yaml up -d datamart_db
-docker compose -f docker-compose.development.yaml up -d hive-metastore
-docker compose -f docker-compose.spark.yaml up -d
-```
-
-Spark's master UI and Connect UI are published on host ports `18081` and
-`14040`; Spark Connect itself is published on host port `15002`. Configure Airflow's
-`SPARK_REMOTE` variable to an address reachable from the Kubernetes pods (for
-this host, typically `sc://192.168.2.21:15002`), not the Compose-only service
-name `spark-connect`. Set the Airflow MinIO access and secret keys to match
-the Kubernetes Secret in `storage-lakehouse`. Kubernetes DAGs use the MinIO
-Service DNS name directly. Hive Metastore and datamart endpoints must still
-use addresses reachable from Spark; Compose service DNS names are not visible
-inside Kubernetes.
+Airflow task pods connect to `spark-connect.spark.svc.cluster.local:15002`.
+Spark uses `hive-metastore.data-platform.svc.cluster.local:9083` and
+`datamart-postgres.data-platform.svc.cluster.local:5432`; Kubernetes Service
+DNS names are available to Spark pods directly. For workstation access, run
+`kubectl -n spark port-forward service/spark-connect 15002:15002` and connect to
+`sc://localhost:15002`.
 
 ## Install
 

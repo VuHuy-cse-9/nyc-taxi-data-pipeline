@@ -1,0 +1,22 @@
+image:
+  repository: apache/spark-kubernetes-operator
+  tag: 1.1.0
+  pullPolicy: IfNotPresent
+
+workloadResources:
+  namespaces:
+    create: true
+    overrideWatchedNamespaces: true
+    data:
+      - spark
+
+operatorDeployment:
+  operatorPod:
+    operatorContainer:
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: "1"
+          memory: 2Gi

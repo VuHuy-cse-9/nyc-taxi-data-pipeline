@@ -16,7 +16,7 @@ uv run -m database.dashboard_client
 uv run -m dashboard.dashboard
 ```
 
-Start the offline data services and the separate Spark Compose stack before integration work. Spark Connect runs from `docker-compose.spark.yaml`; Compose clients connect through `SPARK_REMOTE=sc://spark-connect:15002`. Kubernetes clients must use a host address reachable from the cluster because Compose service DNS is private to the Docker network. Spark runtime settings, MinIO credentials, and connector JARs are configured on the Connect server. Configure credentials, source type, and ingestion month through `.env`/environment variables; do not hardcode secrets.
+Start the Kubernetes Spark Operator, cluster, Connect server, and dependencies before integration work; see `helm/spark-kubernetes-operator/README.md`. In-cluster clients use `SPARK_REMOTE=sc://spark-connect.spark.svc.cluster.local:15002`; workstation clients can use `sc://localhost:15002` while `kubectl -n spark port-forward service/spark-connect 15002:15002` is active. Spark runtime settings, MinIO credentials, and connector JARs are configured on the Connect server. Configure credentials, source type, and ingestion month through `.env`/environment variables; do not hardcode secrets.
 
 ## Coding and Data Contracts
 
