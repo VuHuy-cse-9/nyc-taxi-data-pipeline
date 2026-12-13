@@ -153,6 +153,8 @@ kind: Connect
 metadata:
   name: connect
   namespace: confluent
+  labels:
+    app.kubernetes.io/component: online-feature-connect
   annotations:
     platform.confluent.io/use-log4j1: "true"
 spec:
@@ -185,7 +187,36 @@ spec:
       - key.converter.schemas.enable=true
       - value.converter.schemas.enable=true
       - plugin.path=/usr/share/java,/etc/kafka-connect/jars
+      - config.providers=datamart
+      - config.providers.datamart.class=org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      - config.providers.datamart.param.allowlist.pattern=^DATAMART_(ENDPOINT|PORT|DB|USER|PASSWORD)$
   podTemplate:
+    envVars:
+      - name: DATAMART_ENDPOINT
+        valueFrom:
+          secretKeyRef:
+            name: connect-datamart-credentials
+            key: DATAMART_ENDPOINT
+      - name: DATAMART_PORT
+        valueFrom:
+          secretKeyRef:
+            name: connect-datamart-credentials
+            key: DATAMART_PORT
+      - name: DATAMART_DB
+        valueFrom:
+          secretKeyRef:
+            name: connect-datamart-credentials
+            key: DATAMART_DB
+      - name: DATAMART_USER
+        valueFrom:
+          secretKeyRef:
+            name: connect-datamart-credentials
+            key: DATAMART_USER
+      - name: DATAMART_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: connect-datamart-credentials
+            key: DATAMART_PASSWORD
     resources:
       requests:
         cpu: 100m

@@ -9,6 +9,7 @@ from kubernetes.client import models as k8s
 IMAGE = "{{ var.value.BATCH_PROCESSOR_IMAGE }}"
 REGISTRY_PULL_SECRET = "harbor-image-pull"
 MINIO_RUNTIME_SECRET = "airflow-minio-credentials"
+DATAMART_RUNTIME_SECRET = "airflow-datamart-credentials"
 
 
 def same_calendar_date(logical_date, **_context):
@@ -19,11 +20,6 @@ def build_partition_env():
     return {
         "INGESTION_YEAR": "{{ data_interval_start.year }}",
         "INGESTION_MONTH": "{{ '%02d' % data_interval_start.month }}",
-        "DATAMART_ENDPOINT": "{{ var.value.DATAMART_ENDPOINT }}",
-        "DATAMART_PORT": "{{ var.value.DATAMART_PORT }}",
-        "DATAMART_DB": "{{ var.value.DATAMART_DB }}",
-        "DATAMART_USER": "{{ var.value.DATAMART_USER }}",
-        "DATAMART_PASSWORD": "{{ var.value.DATAMART_PASSWORD }}",
         "DASHBOARD_TABLE": "{{ var.value.DASHBOARD_TABLE }}",
     }
 
@@ -37,7 +33,12 @@ def make_batch_pod(task_id, name, module, env_vars, env_from=None):
         cmds=["uv", "run", "-m"],
         arguments=[module],
         env_vars=env_vars,
-        env_from=env_from,
+        env_from=[
+            k8s.V1EnvFromSource(
+                secret_ref=k8s.V1SecretEnvSource(name=DATAMART_RUNTIME_SECRET)
+            ),
+            *(env_from or []),
+        ],
         image_pull_policy="IfNotPresent",
         image_pull_secrets=[k8s.V1LocalObjectReference(name=REGISTRY_PULL_SECRET)],
         get_logs=True,

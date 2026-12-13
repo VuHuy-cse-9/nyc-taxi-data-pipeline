@@ -152,10 +152,36 @@ kubectl apply -f helm/confluent/platform.yaml
 kubectl apply -f helm/confluent/topics.yaml
 ```
 
+Before deploying the `connect` worker, give its own Infisical Universal Auth
+identity read access to the five `postgres_golden_*` keys in
+`data-platform-storage-vs-z0` / `dev`. Ensure the Infisical operator watches `confluent`,
+then run:
+
+```bash
+./helm/infisical/kafka-connect/configure-auth.sh
+kubectl -n confluent wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+  infisicalstaticsecret/datamart-credentials --timeout=120s
+kubectl apply -f helm/confluent/platform.yaml -l app.kubernetes.io/component=online-feature-connect
+kubectl -n confluent rollout status statefulset/connect --timeout=180s
+```
+
+The worker injects the synced keys from `connect-datamart-credentials`.
+For an existing Compose deployment, resubmit just the sink after the worker
+is ready:
+
+```bash
+docker compose --project-directory . -f local/docker-compose.source.yaml \
+  run --build --no-deps --rm online_feature_sink_connector
+```
+
+Kafka Connect resolves the connector's config provider references on the
+worker. After a credential change, restart the worker so the new environment
+values are loaded.
+
 Create the target table in the Kubernetes datamart, then start the source
 Compose stack. Its one-shot `online_feature_sink_connector` service registers
 or updates the JDBC sink through `http://kafka-connect.localhost:8080`. The
-connector connects to
+connector uses the synced endpoint. The current service is
 `datamart-postgres.data-platform.svc.cluster.local:5432`; it unwraps the
 Flink-produced `payload` and inserts its feature columns into the existing
 `public.online_feature` table. For a new connector, Kafka's normal `latest`

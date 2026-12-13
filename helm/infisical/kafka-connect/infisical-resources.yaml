@@ -1,0 +1,27 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical
+  namespace: confluent
+spec:
+  address: http://infisical-infisical.secret-management.svc.cluster.local:8080/api
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: datamart
+  namespace: confluent
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: confluent
+  method: universal
+  universal:
+    clientIdRef:
+      name: connect-infisical-auth
+      namespace: confluent
+      key: clientId
+    clientSecretRef:
+      name: connect-infisical-auth
+      namespace: confluent
+      key: clientSecret

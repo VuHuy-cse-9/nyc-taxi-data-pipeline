@@ -27,10 +27,11 @@ increasing Trino's local data or query spill usage.
 
 ### Sync datamart credentials from Infisical
 
-In Infisical, set `DATAMART_DB`, `DATAMART_USER`, and `DATAMART_PASSWORD`
-to the credentials that already work against the datamart. The
+In Infisical, set `postgres_golden_db`, `postgres_golden_endpoint`,
+`postgres_golden_port`, `postgres_golden_user`, and `postgres_golden_password`
+to the existing datamart connection settings. The
 [Trino resource manifest](../infisical/trino/infisical-resources.yaml) reads
-from `lakehouse-vs-z0`, environment `dev`, and path `/`. Edit that source if
+from `data-platform-storage-vs-z0`, environment `dev`, and path `/`. Edit that source if
 the datamart keys are stored elsewhere. Give Trino's machine identity read
 access to those keys. Use its **Universal Auth Client ID** and a client secret
 with no use limit.
@@ -52,7 +53,7 @@ kubectl -n trino wait --for=condition=secrets.infisical.com/LastReconcileStatus 
 The script prompts for Trino's Universal Auth credentials and applies the
 manifest that syncs `trino/trino-datamart-credentials`. It also applies
 [`minio-endpoint.yaml`](../infisical/trino/minio-endpoint.yaml), which syncs the
-bare host and port from `minio_endpoint` in `lakehouse-vs-z0` / `dev` / `/`
+bare host and port from `minio_endpoint` in `data-platform-storage-vs-z0` / `dev` / `/`
 to `trino-minio-endpoint`. The `dwh` and `silver` catalogs add `http://`.
 To change only the datamart source
 after initial setup, edit the manifest and reapply it with `kubectl apply -f
@@ -69,7 +70,8 @@ Secret to sync before upgrading Trino.
 After the credentials in `trino-datamart-credentials` pass a PostgreSQL login
 check, add `-f helm/trino/values-infisical-datamart.yaml` after the base values
 in the Helm command below. The overlay lists the synced datamart credentials
-last, so they take precedence over the existing `DATAMART_*` keys.
+last, so they supply all five `DATAMART_*` keys used by the JDBC catalog. Keep
+the overlay in subsequent upgrades once the datamart cutover is complete.
 
 ```bash
 helm dependency update helm/trino

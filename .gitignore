@@ -93,6 +93,12 @@ helm/infisical/trino/*
 helm/infisical/airflow/*
 !helm/infisical/airflow/configure-auth.sh
 !helm/infisical/airflow/infisical-resources.yaml
+!helm/infisical/airflow/datamart-resources.yaml
+!helm/infisical/kafka-connect/
+helm/infisical/kafka-connect/*
+!helm/infisical/kafka-connect/configure-auth.sh
+!helm/infisical/kafka-connect/infisical-resources.yaml
+!helm/infisical/kafka-connect/datamart-resources.yaml
 !helm/infisical-secrets-operator/
 helm/infisical-secrets-operator/*
 !helm/infisical-secrets-operator/.helmignore

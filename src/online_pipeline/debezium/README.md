@@ -1,6 +1,6 @@
 # Debezium connector configuration
 
-Connector JSON files are templates. `run-all.sh` expands them from the environment before submitting them to Kafka Connect, so credentials are not stored in the connector files.
+`run-all.sh` expands the local Compose connector templates before submitting them. The Kubernetes online feature sink uses Kafka Connect config provider references in `postgresql_sink_k8s.json`. The worker resolves those references from the Infisical-synced Secret. See the [Confluent setup guide](../../../helm/confluent/README.md).
 
 The `debezium-init` service in `local/docker-compose.stream.yaml` passes these variables from the project `.env` file:
 

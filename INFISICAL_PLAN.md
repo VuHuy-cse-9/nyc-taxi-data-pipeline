@@ -5,7 +5,7 @@
 - Vendored and pinned the Infisical standalone chart at `1.12.16` / `v0.167.26` under `helm/infisical` and deployed it in `secret-management`.
 - Generated bootstrap, PostgreSQL, and Redis credentials into namespace-local Kubernetes Secrets using `helm/infisical/install-k3d.sh`; those values are not in Git.
 - Vendored and deployed the Infisical Secrets Operator at `0.11.22` in `secret-management`, scoped to `monitoring` and `spark`.
-- Configured Spark to sync the `minio_access_key` and `minio_secret_key` keys from `lakehouse-vs-z0` in `dev`. The live operator authenticates and syncs `spark/minio-root-credentials`.
+- Configured Spark to sync the `minio_access_key` and `minio_secret_key` keys from `data-platform-storage-vs-z0` in `dev`. The live operator authenticates and syncs `spark/minio-root-credentials`.
 - Removed the manual Spark Secret copy from the deployment instructions. The Grafana migration is deferred.
 
 ## Goal
@@ -73,11 +73,17 @@ The Trino, Superset, and two Feast Secret copies matched all three fields in
 connections from Confluent Kafka Connect and the exporter at the time of
 inspection. The Feast API deployments were unavailable at that time.
 
-The [Trino setup procedure](helm/trino/README.md#sync-datamart-credentials-from-infisical)
-prepares a separate `trino-datamart-credentials` sync target for the first
-cutover. The live deployment still uses its original datamart login because
-PostgreSQL rejected the synced credentials. The Helm overlay enables the
-switch after a successful login check.
+The five `postgres_golden_*` keys in `data-platform-storage-vs-z0` / `dev` now supply
+Trino and the Airflow materialization and dashboard tasks. Trino uses
+`trino-datamart-credentials` through its Helm overlay. Airflow uses
+`airflow-datamart-credentials`, including for the Spark JDBC dashboard write.
+The Kafka Connect worker uses `connect-datamart-credentials`. The
+`online-feature-sink` connector and its task are running with config provider
+references, and PostgreSQL shows a connection from the worker.
+
+The published Airflow DAGs load without import errors in Airflow. The Feast
+materialization container still fails on a missing Python `trino` module,
+which also affected runs before the datamart cutover.
 
 The root `.env` also supplies local Compose settings. Keep the local
 `datamart_db` configuration distinct from the in-cluster service DNS. Hive

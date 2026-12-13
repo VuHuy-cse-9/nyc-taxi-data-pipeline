@@ -36,7 +36,7 @@ spec:
     name: minio
     namespace: spark
   sources:
-    - projectSlug: lakehouse-vs-z0
+    - projectSlug: data-platform-storage-vs-z0
       environmentSlug: dev
       secretPath: /
   syncOptions:

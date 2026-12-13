@@ -27,15 +27,13 @@ variants launch batch work in the Harbor batch-processor image with
 - Set Airflow Variables for the cross-stack endpoints and credentials:
   `BATCH_PROCESSOR_IMAGE` (for example
   `${HARBOR_K3D_REGISTRY}/nyc-data-platform/offline-batch-processor:1.42`),
-  `SPARK_REMOTE`,
-  `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`,
-  `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
+  `SPARK_REMOTE` and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
   `sc://spark-connect.spark.svc.cluster.local:15002` for the Spark Connect
   Service in Kubernetes.
 - Sync MinIO credentials before publishing the Kubernetes taxi DAGs and the
   Team A dashboard DAG. Give a dedicated Airflow Universal Auth identity read
   access to `minio_access_key`, `minio_secret_key`, and `minio_endpoint` in
-  `lakehouse-vs-z0`,
+  `data-platform-storage-vs-z0`,
   environment `dev`, path `/`. Use that identity's Universal Auth Client ID
   and a client secret with no use limit. With the Infisical operator watching
   `airflow`, run from the repository root:
@@ -51,10 +49,19 @@ variants launch batch work in the Harbor batch-processor image with
   Store the endpoint as a bare host and port. Publish the updated DAGs
   through Jenkins after the sync succeeds. The Compose DAGs keep their own
   configuration.
-- A `feast-runtime-credentials` Secret must exist in `airflow` so the Feast
-  materialization task pod can read PostgreSQL credentials and the registry
-  URL. Create or refresh it with
-  `python3 helm/feast-api/scripts/sync-runtime-secret.py`.
+- Give Airflow's Infisical identity read access to the five
+  `postgres_golden_*` keys in the same project. The helper also syncs
+  `airflow-datamart-credentials`. Before publishing the Feast and dashboard
+  DAGs, confirm the datamart sync succeeded:
+
+  ```bash
+  kubectl -n airflow wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+    infisicalstaticsecret/datamart-credentials --timeout=120s
+  ```
+
+  The dashboard tasks use the Secret for PostgreSQL connections and Spark
+  JDBC writes. The materialization pod constructs its Feast registry URL from
+  the Secret when it starts.
 
 The Compose DAGs use `DockerOperator` and remain in the original DAG directory.
 The k3d deployment loads pod-based variants from the DAG PVC. Jenkins checks

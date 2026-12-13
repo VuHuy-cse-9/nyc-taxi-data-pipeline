@@ -7,13 +7,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from render_config import expand
-
-
 connect_url = os.environ["KAFKA_CONNECT_URL"].rstrip("/")
 connect_host = os.environ["KAFKA_CONNECT_HOST"]
 config_path = Path(__file__).with_name("postgresql_sink_k8s.json")
-config = expand(json.loads(config_path.read_text(encoding="utf-8"))["config"])
+config = json.loads(config_path.read_text(encoding="utf-8"))["config"]
 connector_name = config["name"]
 
 

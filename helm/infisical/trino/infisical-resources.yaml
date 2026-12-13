@@ -36,8 +36,7 @@ spec:
     name: datamart
     namespace: trino
   sources:
-    # Use the Infisical location where the DATAMART_* keys are stored.
-    - projectSlug: lakehouse-vs-z0
+    - projectSlug: data-platform-storage-vs-z0
       environmentSlug: dev
       secretPath: /
   syncOptions:
@@ -51,6 +50,8 @@ spec:
       template:
         engineVersion: v1
         data:
-          DATAMART_DB: '{{ .DATAMART_DB.Value }}'
-          DATAMART_USER: '{{ .DATAMART_USER.Value }}'
-          DATAMART_PASSWORD: '{{ .DATAMART_PASSWORD.Value }}'
+          DATAMART_DB: '{{ .postgres_golden_db.Value }}'
+          DATAMART_ENDPOINT: '{{ .postgres_golden_endpoint.Value }}'
+          DATAMART_PASSWORD: '{{ .postgres_golden_password.Value }}'
+          DATAMART_PORT: '{{ .postgres_golden_port.Value }}'
+          DATAMART_USER: '{{ .postgres_golden_user.Value }}'

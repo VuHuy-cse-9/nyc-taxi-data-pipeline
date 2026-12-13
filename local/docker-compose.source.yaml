@@ -185,11 +185,6 @@ services:
     environment:
       KAFKA_CONNECT_URL: http://host.docker.internal:8080
       KAFKA_CONNECT_HOST: kafka-connect.localhost
-      DATAMART_ENDPOINT: datamart-postgres.data-platform.svc.cluster.local
-      DATAMART_PORT: "5432"
-      DATAMART_DB: ${DATAMART_DB:?Set DATAMART_DB in .env}
-      DATAMART_USER: ${DATAMART_USER:?Set DATAMART_USER in .env}
-      DATAMART_PASSWORD: ${DATAMART_PASSWORD:?Set DATAMART_PASSWORD in .env}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:

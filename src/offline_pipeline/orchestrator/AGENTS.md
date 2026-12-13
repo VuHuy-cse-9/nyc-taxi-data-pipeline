@@ -24,7 +24,7 @@ Use four-space indentation, `snake_case` identifiers, and explicit task IDs endi
 
 The dashboard sensors currently normalize the dashboard logical date to midnight and look for the source task at that exact logical date. Scheduled monthly runs use midnight; manual runs at another time on the same calendar date will not match. The sensor does not filter by `scheduled__` or `manual__` run ID and does not search for the latest successful run that day. Defer that behavior until a custom sensor can query the authenticated Airflow public API; Airflow 3 task code must not query the metadata database ORM directly.
 
-Keep Feast materialization incremental and set `max_active_runs=1` so concurrent runs cannot race while advancing Feast's materialization position. Kubernetes task pods use the `feature-store` PostgreSQL and Redis Service DNS names and the `feast-runtime-credentials` Secret in the `airflow` namespace.
+Keep Feast materialization incremental and set `max_active_runs=1` so concurrent runs cannot race while advancing Feast's materialization position. The Kubernetes materialization task uses Trino and the `feature-store` Redis service. It builds the PostgreSQL registry URL at startup from the Infisical-synced `airflow-datamart-credentials` Secret in the `airflow` namespace.
 
 ## Validation and Changes
 

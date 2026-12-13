@@ -12,7 +12,7 @@ they are not running yet. The operator must watch the `spark` namespace.
 
 Create a dedicated machine identity in Infisical with Universal Auth and read
 access to the `lakehouse` project's Development environment and `/` path.
-The manifest uses project slug `lakehouse-vs-z0` and environment slug `dev`.
+The manifest uses project slug `data-platform-storage-vs-z0` and environment slug `dev`.
 If you use a different Infisical project, use the slugs shown in its settings.
 Then save its client credentials in the Spark namespace and apply the resources:
 

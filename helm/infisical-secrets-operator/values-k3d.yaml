@@ -1,9 +1,10 @@
-# Limit watches and namespaced RBAC to monitoring, Spark, Trino, and Airflow.
+# Limit watches and namespaced RBAC to monitoring, Spark, Trino, Airflow, and Kafka Connect.
 scopedNamespaces:
   - monitoring
   - spark
   - trino
   - airflow
+  - confluent
 scopedRBAC: true
 namespaceIsolation: true
 installCRDs: true

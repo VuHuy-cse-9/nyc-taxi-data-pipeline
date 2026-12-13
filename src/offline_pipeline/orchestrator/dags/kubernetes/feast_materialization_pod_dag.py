@@ -11,7 +11,22 @@ if not HARBOR_REGISTRY:
     raise ValueError("HARBOR_REGISTRY must be set in the Airflow environment")
 IMAGE = f"{HARBOR_REGISTRY}/nyc-data-platform/development-feature-store:dev"
 PULL_SECRET = "harbor-image-pull"
-RUNTIME_SECRET = "feast-runtime-credentials"
+RUNTIME_SECRET = "airflow-datamart-credentials"
+
+# Percent-encode connection fields before Feast reads its SQL registry URL.
+MATERIALIZE_COMMAND = """
+import os
+import sys
+from urllib.parse import quote
+
+user = quote(os.environ["DATAMART_USER"], safe="")
+password = quote(os.environ["DATAMART_PASSWORD"], safe="")
+database = quote(os.environ["DATAMART_DB"], safe="")
+host = os.environ["DATAMART_ENDPOINT"]
+port = int(os.environ["DATAMART_PORT"])
+os.environ["FEAST_REGISTRY_URL"] = f"postgresql://{user}:{password}@{host}:{port}/{database}"
+os.execvp("feast", ["feast", "materialize-incremental", sys.argv[1]])
+"""
 
 
 with DAG(
@@ -33,9 +48,9 @@ with DAG(
         name="feast-materialize",
         namespace="airflow",
         image=IMAGE,
-        cmds=["feast"],
+        cmds=["python", "-c"],
         arguments=[
-            "materialize-incremental",
+            MATERIALIZE_COMMAND,
             "{{ data_interval_end | default(macros.datetime.utcnow(), true) }}",
         ],
         env_vars={
