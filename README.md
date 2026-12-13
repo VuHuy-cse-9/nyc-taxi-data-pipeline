@@ -1,21 +1,10 @@
 # NYC Taxi Data Platform
 
-## Local Docker Compose stacks
-
-The repository-level Compose files are in [`local/`](local/). Run commands from the repository root and set `--project-directory .` so bind mounts and build contexts continue to resolve from the repository root. For example:
-
-```bash
-docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
-docker compose --project-directory . -f local/docker-compose.source.yaml ps
-docker compose --project-directory . -f local/docker-compose.source.yaml down
-```
-
-Use the same command pattern with `local/docker-compose.<stack>.yaml` for `development`, `feast`, `harbor`, `jenkins`, `offline`, `serving`, `spark`, or `stream`.
-
-This platform processes New York City taxi trip records for analytics and machine learning. Airflow schedules historical processing in Spark, while Debezium, Kafka, and Flink process changes from simulated taxi providers. Trino and Superset provide SQL access and dashboards. Feast defines features for training and inference.
+The NYC Taxi Data Platform demonstrates how a technology company can help a New York City mobility customer compare monthly trip volumes and revenue, monitor current ride demand, and use trip data for analytics and machine learning.
 
 ## Contents
 
+- [Business Problem](#business-problem)
 - [Architecture](#architecture)
 - [Kubernetes setup](#kubernetes-setup)
 - [Offline pipeline](#offline-pipeline)
@@ -39,22 +28,57 @@ This platform processes New York City taxi trip records for analytics and machin
 
 ## Architecture
 
-[![NYC Taxi Data Platform architecture showing Kubernetes workloads and Docker Compose dependencies](assets/architecture.png)](assets/architecture.png)
+![NYC Taxi Data Platform architecture showing Kubernetes workloads and Docker Compose dependencies](assets/architecture.png)
 
 [Editable draw.io diagram](assets/architecture.drawio) · [C4 context, container, and component views](assets/architecture/README.md)
 
-The overview predates the k3d Feast deployment. See the runtime table below for where Feast and Redis run today.
 
-| Runtime | Services |
+## Business Problem
+
+In this scenario, a New York City mobility company works with transportation partners that cover Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). Each partner records trips in its own system. The customer needs a consistent way to compare performance across the three services and track changes in demand between monthly reports.
+
+Our role as the technology provider is to standardize the trip data and give the customer's teams three ways to use it.
+
+| Business need | How the platform supports it |
 | --- | --- |
-| Kubernetes (k3d) | NGINX Ingress, Airflow, Apache Spark Operator with Spark Connect, Confluent Platform, Debezium Connect, Flink, MinIO, Hive Metastore, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack. Feast Online and Offline APIs and persistent Redis run in the optional `feature-store` deployment. |
-| Docker Compose | Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
-| Docker Compose serving | Optional Feast services and the ride forecast API |
+| **Operations dashboards** | Operations teams use monthly trip counts and reported revenue to compare performance by service and pickup zone. Near-real-time views show where trip activity is changing during the day. |
+| **Self-service SQL** | Product owners and analysts use SQL Lab to investigate changes in dashboard metrics, answer follow-up questions, and explore trip-level data. |
+| **Feature APIs** | Data scientists retrieve historical features as of each observation time for analysis and model training. Applications retrieve the latest available features by pickup zone and service for rules such as flagging unusually high demand, or for machine learning use cases such as ride demand forecasting. |
 
-The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB.
+The demo uses public NYC Taxi and Limousine Commission (TLC) trip records for monthly reporting and simulated partner feeds for streaming analytics and feature serving.
+
+![C4 system context diagram showing NYC taxi data providers, the NYC Taxi Data Platform, product owners and data analysts, and data scientists or ML engineers](assets/readme-diagrams/business-system-context.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/business-system-context.drawio)
+
+<!-- The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB. -->
 
 ## Kubernetes setup
+<!-- 
+Overview: Main idea of this setup include
+Prerequisite: K3d version, kubectl version, how much resource does this k3d current consume.
+Step 1: Setup k3d cluster, provide script to setup.
+Step 2: Script to setup nginx ingress.
+Step 3: Script to setup infisical: Setup secret to let those file get image.
+Step 4: Script to setup offline pipeline:
+- Build image, push to image registry.
+- Host Airflow: Assume it will automatically get the dag already.
+- Host Minio, datamart, and Spark.
+Step 5: Script to setup online pipeline:
+- Host Kafka, debezium, and kafka connect.
+- Host Flink.
+- Host data source.
+Step 6: Host end-user service.
+- Host trino
+- Usecase 1: Host superset.
+- Usecase 2: Host Online feature api + online feature store.
+Step 7: Host monotiring service
+Step 8: Host logging service.
+Step 9: Host CI/CD services.
 
+ -->
+
+<!-- We can't assume, write how to setup a k3d cluster, list its version here -->
 Run commands from the repository root. The local deployment assumes an existing k3d cluster named `data-platform-cluster`, a `local-path` StorageClass, and host port `8080` routed to the shared NGINX controller. Use `kubectl` and Helm for Kubernetes releases and Docker Compose for the host dependencies. Keep credentials in local env files or Kubernetes Secrets.
 
 ```bash
