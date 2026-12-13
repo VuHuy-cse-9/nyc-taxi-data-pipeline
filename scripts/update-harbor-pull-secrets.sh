@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 : "${HARBOR_REGISTRY:?Load HARBOR_REGISTRY from .env before running this script}"
+HARBOR_PULL_REGISTRY="${HARBOR_K3D_REGISTRY:-${HARBOR_PULL_REGISTRY:-${HARBOR_REGISTRY}}}"
 
 SOURCE_NAMESPACE="${HARBOR_PULL_SECRET_SOURCE_NAMESPACE:-jenkins}"
 TARGET_NAMESPACES=(airflow confluent data-platform feature-store flink jenkins)
@@ -30,6 +31,6 @@ if registry not in auths:
 secret["metadata"] = {"name": "harbor-image-pull", "namespace": namespace}
 secret["data"][".dockerconfigjson"] = base64.b64encode(json.dumps(config).encode()).decode()
 print(json.dumps(secret))
-' "${HARBOR_REGISTRY}" "${namespace}" |
+' "${HARBOR_PULL_REGISTRY}" "${namespace}" |
         kubectl apply -f -
 done

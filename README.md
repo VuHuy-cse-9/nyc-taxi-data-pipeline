@@ -72,9 +72,9 @@ kubectl get storageclass local-path
    kubectl get pods,svc -n nginx-ingress
    ```
 
-2. **Configure Harbor and image pulls.** Set `HARBOR_REGISTRY=192.168.1.7:5000` in the ignored root `.env`; `.env.example` documents the setting. For shell commands that use Harbor, load the environment with `set -a; source .env; set +a`. Jenkins derives the registry URL and project path from `HARBOR_REGISTRY`. For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images.
+2. **Configure Harbor and image pulls.** Set `HARBOR_REGISTRY` to the host's LAN address (currently `192.168.1.7:5000`) and `HARBOR_K3D_REGISTRY` to the k3d Docker network gateway (`172.18.0.1:5000`) in the ignored root `.env`; `.env.example` documents both. For shell commands that use Harbor, load the environment with `set -a; source .env; set +a`. Jenkins derives the registry URL and project path from `HARBOR_REGISTRY`; k3d workloads use `HARBOR_K3D_REGISTRY` to reach the HTTP registry through the configured containerd mirror. For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images.
 
-   When Harbor's LAN IP changes, update `HARBOR_REGISTRY` in `.env`, load the environment in the current shell, and rekey existing pull Secrets from the Jenkins namespace:
+   When Harbor's LAN IP changes, update `HARBOR_REGISTRY` in `.env` and update the Jenkins namespace's `harbor-image-pull` Secret for the new address. Keep `HARBOR_K3D_REGISTRY` set to the gateway in the k3d registry mirror config. Load the environment and refresh the workload pull Secrets from the Jenkins namespace:
 
    ```bash
    set -a
@@ -83,7 +83,7 @@ kubectl get storageclass local-path
    HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
    ```
 
-   The Jenkins pipeline publishing settings and Jenkins agent image install use this setting. Other charts and manifests still containing literal registry addresses need to be migrated to the same variable as they are brought into this workflow.
+   Jenkins publishing and the Jenkins agent image use `HARBOR_REGISTRY`. The refresh script adds the `HARBOR_K3D_REGISTRY` key while preserving the existing registry entries in the Jenkins pull Secret.
 
    The Harbor hostname in [src/harbor/harbor.yml](src/harbor/harbor.yml) is `harbor.localhost` so Harbor generates matching UI and API URLs. After changing it, regenerate Harbor's Compose configuration from `src/harbor/installer` with `bash ./prepare`, then start the Compose stack, install the `harbor-proxy` bridge (which forwards to the host Compose port `5000`), and apply the ingress:
 
@@ -208,7 +208,7 @@ The Spark Master UI lists workers and applications. Open it locally with `kubect
    set +a
    kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
    kubectl -n airflow create configmap airflow-registry-config \
-     --from-literal="HARBOR_REGISTRY=${HARBOR_REGISTRY}" \
+     --from-literal="HARBOR_REGISTRY=${HARBOR_K3D_REGISTRY}" \
      --dry-run=client -o yaml | kubectl apply -f -
    helm upgrade --install airflow helm/airflow -n airflow \
      -f helm/airflow/values-k3d.yaml --wait --timeout 15m
@@ -217,7 +217,7 @@ The Spark Master UI lists workers and applications. Open it locally with `kubect
 
    Use the Jenkins DAG-sync flow in [DAG_SYNC.md](DAG_SYNC.md) to publish Kubernetes DAG changes to the PVC without an Airflow image rollout.
 
-3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE`, `SPARK_REMOTE=sc://spark-connect.spark.svc.cluster.local:15002`, and the MinIO and datamart settings. Spark and Airflow can reach the datamart through its Kubernetes Service. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
+3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE` using `HARBOR_K3D_REGISTRY`, `SPARK_REMOTE=sc://spark-connect.spark.svc.cluster.local:15002`, and the MinIO and datamart settings. Spark and Airflow can reach the datamart through its Kubernetes Service. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
 
 ## Online pipeline
 
@@ -397,9 +397,10 @@ The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Pyt
    ```
 
    The custom Jenkins agent image also uses `HARBOR_REGISTRY` for its Harbor
-   tag and Kubernetes pull reference. When the registry address changes,
-   recreate each `harbor-image-pull` Secret using the new `--docker-server`
-   value; keep the Harbor username and password in your local environment.
+   tag and Kubernetes pull reference. When the host registry address changes,
+   update the Jenkins namespace's `harbor-image-pull` Secret with the new
+   `HARBOR_REGISTRY` address, then run the pull-secret refresh script above.
+   Keep the Harbor username and password in your local environment.
 
 Configure multibranch jobs using the setup guide. For webhook-triggered single-branch builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. [Pipeline job setup](src/jenkins/SETUP.md#create-the-folder-properties-and-pipeline-jobs)
 

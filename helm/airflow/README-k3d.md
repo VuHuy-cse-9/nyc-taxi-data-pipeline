@@ -17,14 +17,16 @@ variants launch batch work in the Harbor batch-processor image with
   `/opt/airflow/dags`. Jenkins DAG-sync agents mount the same PVC in the
   `airflow` namespace; see [`DAG_SYNC.md`](../../DAG_SYNC.md).
 - Create a registry pull secret named `harbor-image-pull` in the `airflow`
-  namespace, keyed to `HARBOR_REGISTRY` in the root `.env`. The same secret is
+  namespace, keyed to `HARBOR_K3D_REGISTRY` in the root `.env`. This is the
+  k3d Docker network gateway address from `helm/harbor-proxy/registries-k3d.yaml`,
+  which routes pulls to the host's HTTP Harbor registry. The same secret is
   used by batch task pods.
 - The Feast materialization DAG reads `HARBOR_REGISTRY` from the
   `airflow-registry-config` ConfigMap. Create or refresh this ConfigMap from
   the root `.env` before upgrading the Airflow release.
 - Set Airflow Variables for the cross-stack endpoints and credentials:
   `BATCH_PROCESSOR_IMAGE` (for example
-  `${HARBOR_REGISTRY}/nyc-data-platform/offline-batch-processor:1.42`),
+  `${HARBOR_K3D_REGISTRY}/nyc-data-platform/offline-batch-processor:1.42`),
   `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SPARK_REMOTE`,
   `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`,
   `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
@@ -80,7 +82,7 @@ set -a
 source .env
 set +a
 kubectl -n airflow create configmap airflow-registry-config \
-  --from-literal="HARBOR_REGISTRY=${HARBOR_REGISTRY}" \
+  --from-literal="HARBOR_REGISTRY=${HARBOR_K3D_REGISTRY}" \
   --dry-run=client -o yaml | kubectl apply -f -
 helm upgrade --install airflow ./helm/airflow \
   --namespace airflow --create-namespace \
@@ -100,7 +102,7 @@ source .env
 set +a
 kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n airflow create secret docker-registry harbor-image-pull \
-  --docker-server="${HARBOR_REGISTRY}" \
+  --docker-server="${HARBOR_K3D_REGISTRY}" \
   --docker-username=YOUR_HARBOR_USERNAME \
   --docker-password=YOUR_HARBOR_PASSWORD
 ```
