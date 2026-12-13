@@ -264,8 +264,8 @@ def build_online_chart_definitions(dataset_id):
             metric=metric(
                 "Feature window age (seconds)",
                 sql=(
-                    "EXTRACT(EPOCH FROM "
-                    "(CURRENT_TIMESTAMP - MAX(window_end)))"
+                    "date_diff('second', with_timezone(MAX(window_end), 'UTC'), "
+                    "CURRENT_TIMESTAMP)"
                 ),
             ),
             subheader="Age of the newest event-time feature window",

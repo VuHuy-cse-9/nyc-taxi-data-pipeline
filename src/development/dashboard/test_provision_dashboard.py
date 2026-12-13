@@ -123,6 +123,10 @@ class DashboardDefinitionTests(unittest.TestCase):
         definitions = build_online_chart_definitions(dataset_id=24)
 
         self.assertEqual(
+            definitions[0]["params"]["metric"]["sqlExpression"],
+            "date_diff('second', with_timezone(MAX(window_end), 'UTC'), CURRENT_TIMESTAMP)",
+        )
+        self.assertEqual(
             [definition["title"] for definition in definitions],
             [
                 "Live feature freshness (seconds)",
