@@ -55,63 +55,29 @@ The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/t
 
 ## Kubernetes setup
 
-Run commands from the repository root. The local deployment assumes an existing k3d cluster named `data-platform-cluster`, a `local-path` StorageClass, and host port `8080` routed to the shared NGINX controller. Use `kubectl` and Helm for Kubernetes releases and Docker Compose for the host dependencies. Keep credentials in local env files or Kubernetes Secrets.
+Follow the [k3d setup guide](assets/docs/SETUP.md) to reproduce the platform
+from a fresh clone on a Linux Docker host. It records the reference versions
+and measured resource use, then walks through cluster creation, NGINX ingress,
+Harbor, and Infisical-managed image pull credentials.
 
-| Namespace | Workloads |
+| Stage | Setup instructions |
 | --- | --- |
-| `computing-ns` | Trino, Hive Metastore and its PostgreSQL database, Spark, Flink |
-| `storage-ns` | MinIO, datamart PostgreSQL |
-| `message-queue-ns` | Confluent Platform, Debezium CDC, Kafka Connect JDBC sink |
-| `orchestrator-ns` | Airflow, task pods, and Airflow metadata PostgreSQL |
-| `feature-serving-ns` | Feast online and offline APIs, Feast Redis |
-| `dashboard-ns` | Superset and Superset metadata PostgreSQL |
+| Cluster, ingress, registry, and secrets | [Create k3d and configure the platform foundation](assets/docs/SETUP.md) |
+| Offline pipeline | [Build and push images, then deploy MinIO, PostgreSQL, Hive Metastore, Spark, and Airflow](assets/docs/PIPELINES.md#4-deploy-the-offline-pipeline) |
+| Online pipeline | [Build and push images, then deploy Kafka, Connect, Debezium, Flink, and the Compose source stack](assets/docs/PIPELINES.md#5-deploy-the-online-pipeline) |
+| Analytics and operations | [Deploy Trino, Superset, Feast, monitoring, logging, and Jenkins](assets/docs/SERVICES.md) |
 
-For a development reset from the previous namespace layout, create the six namespaces and stage their credentials first. Deploy shared storage and initialize `public.online_feature`, then bring up messaging, compute, Airflow, Feast, and Superset. Update ingress TCP routing, Infisical scopes, Jenkins permissions, and monitoring selectors. Re-register the Connect connectors and republish Airflow DAGs. Verify the new releases before removing old namespaces and their PVCs. A fresh deployment starts with empty pipeline data and runtime history.
+Start at the repository root:
 
 ```bash
-scripts/start-k3d-cluster.sh
-kubectl get nodes
-kubectl get storageclass local-path
-for ns in computing-ns storage-ns message-queue-ns orchestrator-ns feature-serving-ns dashboard-ns; do
-  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
-done
+scripts/setup/foundation/cluster.sh
+scripts/setup/foundation/install.sh ingress
 ```
 
-1. **Install monitoring and ingress.** Follow the [monitoring setup](#metrics-with-prometheus-and-grafana) first. NGINX, Trino, Superset, and the Jenkins metrics overlay use the Prometheus Operator's `ServiceMonitor` CRD. Then install the shared ingress controller.
-
-   ```bash
-   helm upgrade --install nginx-ingress helm/ingress-nginx -n default \
-     -f helm/ingress-nginx/values.yaml --wait --timeout 10m
-   kubectl get ingressclass nginx
-   kubectl get pods,svc -n nginx-ingress
-   ```
-
-2. **Configure Harbor and image pulls.** Kubernetes workloads use
-   `harbor.code-repository.services.local:5000` for Harbor images. The
-   [Harbor proxy guide](helm/harbor-proxy/README.md) covers deploying the
-   ClusterIP Service, configuring k3d, and refreshing pull Secrets. When the
-   Harbor server moves, update `harbor.host` in
-   `helm/harbor-proxy/values-k3d.yaml` and upgrade that release. Set
-   `HARBOR_REGISTRY` separately if you publish directly from the host.
-
-3. **Install datamart PostgreSQL.** Create the `storage-ns` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
-
-   ```bash
-   helm upgrade --install datamart helm/postgres -n storage-ns \
-     -f helm/postgres/values-k3d.yaml --wait --timeout 10m
-   kubectl exec -i -n storage-ns datamart-postgres-0 -- sh -lc \
-     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-     < helm/postgres/online_feature.sql
-   ```
-
-4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Hive Metastore in `computing-ns` before Trino; Trino also requires MinIO, Cassandra, and the datamart to be reachable. Then deploy Superset.
-5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) to build, publish, and deploy images. Install the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
-6. **Enable feature serving.** Follow the optional [Feast k3d setup](#deploy-feast-on-k3d) once the datamart and Airflow are ready.
-
-```bash
-helm list -A
-kubectl get ingress -A
-```
+The scripts use the `k3d-data-platform-cluster` context, the `local-path`
+StorageClass, and host port `8080` for the local ingress endpoints. Continue
+with [Harbor and Infisical](assets/docs/SETUP.md#2-install-ingress-and-harbor)
+before deploying workloads that pull private images.
 
 ## Offline pipeline
 
@@ -161,66 +127,7 @@ The Spark Master UI lists workers and applications. Open it locally with `kubect
 
 ### Deploy the offline pipeline
 
-1. Populate the repository-root `.env` with the MinIO and datamart settings. Install MinIO in Kubernetes using the [MinIO Helm guide](helm/minio/README.md), then deploy the Spark Operator and its Spark cluster and Connect resources.
-
-   ```bash
-   kubectl create namespace storage-ns --dry-run=client -o yaml | kubectl apply -f -
-   kubectl -n storage-ns create secret generic minio-root-credentials \
-     --from-literal=rootUser="$MINIO_ACCESS_KEY" \
-     --from-literal=rootPassword="$MINIO_SECRET_KEY" \
-     --dry-run=client -o yaml | kubectl apply -f -
-   helm upgrade --install minio minio/minio --version 5.4.0 \
-     --namespace storage-ns --create-namespace \
-     --values helm/minio/values-k3d.yaml --wait --timeout 10m
-   kubectl create namespace computing-ns --dry-run=client -o yaml | kubectl apply -f -
-   ./helm/hive-metastore/create-secrets.sh computing-ns
-   helm upgrade --install hive-metastore helm/hive-metastore \
-     --namespace computing-ns --values helm/hive-metastore/values-k3d.yaml \
-     --wait --timeout 10m
-   kubectl apply -f helm/postgres/datamart-postgres-secret.yaml
-   helm upgrade --install datamart helm/postgres \
-     --namespace storage-ns --values helm/postgres/values-k3d.yaml --wait
-   docker build -f src/offline_pipeline/batch_engine/spark/Dockerfile \
-     -t localhost:5000/nyc-data-platform/offline-spark:1.9 .
-   k3d image import localhost:5000/nyc-data-platform/offline-spark:1.9 \
-     --cluster data-platform-cluster
-   helm upgrade --install spark-operator helm/spark-kubernetes-operator \
-     --namespace computing-ns --create-namespace \
-     --values helm/spark-kubernetes-operator/values-k3d.yaml --wait --timeout 5m
-   ```
-
-   Follow the [Infisical setup for Spark](helm/infisical/spark/README.md) and wait for
-   `minio-credentials` to report `SYNCED=True`. Then apply the Spark workloads.
-
-   ```bash
-   kubectl apply -f helm/spark-kubernetes-operator/spark-cluster.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-connect.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-connect-service.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-metrics-configmap.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-metrics-network-policy.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-internal-traffic-network-policy.yaml
-   ```
-
-   The MinIO chart creates `data-lake` and `data-warehouse`. Rebuild and import the Spark image if you use a different version from the manifest.
-
-2. Prepare Airflow's registry pull Secret and credentials using the [Airflow k3d guide](helm/airflow/README-k3d.md). The existing `values-k3d.yaml` configures the DAG PVC; apply it to install or update Airflow. Keep real credentials out of tracked files.
-
-   ```bash
-   set -a
-   source .env
-   set +a
-   kubectl create namespace orchestrator-ns --dry-run=client -o yaml | kubectl apply -f -
-   kubectl -n orchestrator-ns create configmap airflow-registry-config \
-     --from-literal="HARBOR_REGISTRY=${HARBOR_K3D_REGISTRY}" \
-     --dry-run=client -o yaml | kubectl apply -f -
-   helm upgrade --install airflow helm/airflow -n orchestrator-ns \
-     -f helm/airflow/values-k3d.yaml --wait --timeout 15m
-   kubectl get pods,ingress,pvc -n orchestrator-ns
-   ```
-
-   Use the Jenkins DAG-sync flow in [DAG_SYNC.md](DAG_SYNC.md) to publish Kubernetes DAG changes to the PVC without an Airflow image rollout.
-
-3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE` using `HARBOR_K3D_REGISTRY`, `SPARK_REMOTE=sc://spark-connect.computing-ns.svc.cluster.local:15002`, and the MinIO and datamart settings. Spark and Airflow can reach the datamart through its Kubernetes Service. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
+Follow the [offline deployment guide](assets/docs/PIPELINES.md#4-deploy-the-offline-pipeline) to build and publish the images, deploy storage, Spark, and Airflow, and verify a batch run.
 
 ## Online pipeline
 
@@ -266,26 +173,7 @@ The [Flink Web UI](http://flink.localhost:8080) routes to the `online-taxi-featu
 
 ### Deploy the online pipeline
 
-1. Install the CFK operator, then apply the Confluent resources and topics using the [Confluent deployment guide](helm/confluent/README.md). Prepare the custom Kafka Connect image with the JDBC plugin and its pull Secret before applying the Connect resource.
-2. Deploy the source Connect worker, ingress, and raw topics using the [Debezium deployment guide](helm/debezium/README.md). Fill in `.env` using [.env.example](.env.example), including `K8S_SOURCE_DB_HOST` so the Kubernetes worker can reach the host databases and the MongoDB replica-set address. Once both Connect workers are ready and the datamart table exists, start the generators and the connector registration services.
-
-   ```bash
-   docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
-   kubectl get pods -n message-queue-ns
-   kubectl get kafkatopics -n message-queue-ns
-   curl -fsS http://debezium-connect.localhost:8080/connectors
-   curl -fsS http://kafka-connect.localhost:8080/connectors/online-feature-sink/status
-   ```
-
-3. Build and publish the Flink Kubernetes runtime image and configure the pull Secret as described in the [Flink Operator guide](helm/flink-operator/README.md). Install the chart and verify the four applications.
-
-   ```bash
-   helm upgrade --install taxi-streaming helm/flink-operator -n computing-ns \
-     --create-namespace --wait --timeout 10m
-   kubectl get flinkdeployments,pods -n computing-ns
-   ```
-
-Check the aggregate job in the Flink UI, verify topic activity in [Confluent Control Center](http://control-center.localhost:8080), and check that the datamart receives rows once the generators produce enough events to advance the windows.
+Follow the [online deployment guide](assets/docs/PIPELINES.md#5-deploy-the-online-pipeline) to publish the Connect and Flink images, deploy streaming services, and verify that source events reach the datamart.
 
 ## Analytics and feature serving
 
