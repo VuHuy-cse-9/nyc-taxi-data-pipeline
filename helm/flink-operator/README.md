@@ -45,6 +45,14 @@ outage or startup race does not permanently fail the job. Increment
 `flink.restartNonce` in `values.yaml` and run `helm upgrade` to explicitly
 restart all managed jobs.
 
+Each job uses one TaskManager slot. The preprocessing jobs use a 1280 MiB
+JobManager and a 1792 MiB TaskManager. The windowed feature job has 1536 MiB
+and 2 GiB respectively. The single-node k3d profile mounts the shared
+`taxi-flink-savepoints` claim in both managers so operator upgrades can restore
+job state and Kafka offsets. The claim is retained on Helm uninstall. When
+migrating an existing stateless deployment, stage its savepoint on the claim
+before changing resources.
+
 ## Prometheus metrics and Grafana
 
 The chart exposes the operator's Prometheus metrics on port `9999` and each

@@ -23,6 +23,8 @@ spec:
             - name: rest
               containerPort: 8083
           env:
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms128m -Xmx512m"
             - name: BOOTSTRAP_SERVERS
               value: kafka.confluent.svc.cluster.local:9071
             - name: GROUP_ID
@@ -68,10 +70,10 @@ spec:
           resources:
             requests:
               cpu: 500m
-              memory: 1Gi
+              memory: 768Mi
             limits:
               cpu: "2"
-              memory: 2Gi
+              memory: 1280Mi
 ---
 apiVersion: v1
 kind: Service

@@ -64,6 +64,9 @@ services:
       KAFKA_PRODUCER_BOOTSTRAP_SERVERS: ${KAFKA_PRODUCER_BOOTSTRAP_SERVERS:-k3d-data-platform-cluster-server-0:30092}
     mem_limit: 1g
     network_mode: "service:yellow_taxi_datasource"
+    volumes:
+      # The connector reads Cassandra's CDC commit logs from this volume.
+      - cassandra_data:/var/lib/cassandra
     depends_on:
       yellow_taxi_datasource:
         condition: service_healthy

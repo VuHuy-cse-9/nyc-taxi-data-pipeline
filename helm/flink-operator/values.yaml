@@ -48,11 +48,14 @@ flink:
   resources:
     jobManager:
       cpu: "1"
-      memory: 2Gi
+      memory: 1280Mi
     taskManager:
       cpu: "1"
-      memory: 3Gi
-      slots: 4
+      memory: 1792Mi
+      slots: 1
+  savepoints:
+    storageClassName: local-path
+    size: 4Gi
   jobs:
     - name: preprocess-fhvhv
       script: jobs/preprocess_fhvhv.py
@@ -62,3 +65,5 @@ flink:
       script: jobs/preprocess_yellow.py
     - name: online-taxi-features
       script: main.py
+      jobManagerMemory: 1536Mi
+      taskManagerMemory: 2Gi

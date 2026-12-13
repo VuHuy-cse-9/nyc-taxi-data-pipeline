@@ -21,7 +21,7 @@ spec:
               containerPort: 8080
           env:
             - name: KAFKA_CONNECT_URIS
-              value: http://debezium:8083
+              value: http://debezium-connect.debezium-ns.svc.cluster.local:8083
           resources:
             requests:
               cpu: 100m

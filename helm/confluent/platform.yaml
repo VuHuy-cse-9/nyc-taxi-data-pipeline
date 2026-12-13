@@ -83,7 +83,8 @@ metadata:
   annotations:
     platform.confluent.io/use-log4j1: "true"
 spec:
-  replicas: 1
+  # PostgreSQL and MongoDB CDC run on debezium-ns/debezium-connect.
+  replicas: 0
   image:
     application: confluentinc/cp-server-connect:7.9.2
     init: confluentinc/confluent-init-container:3.4.0

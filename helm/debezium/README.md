@@ -110,8 +110,9 @@ the Kafka CLI in the broker pod.
 
 ## Sizing and behavior notes
 
-Compose has no CPU or memory limits. The Connect worker is sized at 500m/1Gi
-requested and 2 CPU/2Gi limited; the lightweight operator is 100m/256Mi
+The Kubernetes Connect worker requests 500m CPU and 768 MiB RAM, with limits
+of 2 CPU and 1280 MiB RAM. Its JVM heap starts at 128 MiB and can grow to
+512 MiB. The lightweight operator is 100m/256Mi
 requested and 500m/512Mi limited. These are development starting points and
 should be reviewed against the data volume and available cluster capacity.
 Both use one replica. Kafka Connect's config, offsets, and status use

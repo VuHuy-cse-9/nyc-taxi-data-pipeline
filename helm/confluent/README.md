@@ -107,9 +107,12 @@ pressure appears. Current JVM and container memory settings are:
 | --- | --- | --- | --- |
 | Kafka | 768 / 768 MiB | 1536 MiB | 3 GiB |
 | Kafka Connect | 512 / 768 MiB | 1280 MiB | 2 GiB |
-| Debezium Connect | 512 / 768 MiB | 1280 MiB | 2 GiB |
+| Debezium Connect (scaled to zero by default) | 512 / 768 MiB | 1280 MiB | 2 GiB |
 | Control Center | 512 / 768 MiB | 1280 MiB | 2560 MiB |
 | Schema Registry | 256 / 384 MiB | 384 MiB | 768 MiB |
+
+PostgreSQL and MongoDB CDC use `debezium-ns/debezium-connect`. Debezium UI
+connects to that worker.
 | ZooKeeper | 256 / 384 MiB | 384 MiB | 768 MiB |
 
 These reduced heaps target the current local development workload. Increase
