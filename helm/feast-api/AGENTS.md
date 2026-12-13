@@ -10,7 +10,7 @@ upgrading the Feast release.
 
 ## Configure and deploy
 
-Use context `k3d-data-platform-cluster`, namespace `feature-store`, the Harbor
+Use context `k3d-data-platform-cluster`, namespace `feature-serving-ns`, the Harbor
 endpoint `harbor.code-repository.services.local:5000`, and the existing `nginx` IngressClass. Configure
 the local profile in `values-k3d.yaml`. For local ingress, use
 `feast-online.localhost.com` and `feast-offline.localhost.com`; the host port
@@ -23,7 +23,7 @@ runtime Secret before rolling out the API pods.
 kubectl config current-context
 kubectl get ingressclass nginx
 helm upgrade --install feast-api ./helm/feast-api \
-  --namespace feature-store --create-namespace \
+  --namespace feature-serving-ns --create-namespace \
   -f helm/feast-api/values-k3d.yaml \
   --wait --timeout 10m
 ```
@@ -35,9 +35,9 @@ before applying the release. The runtime Secret contains `FEAST_REGISTRY_URL`,
 ## Inspect
 
 ```bash
-kubectl get pods,svc,ingress -n feature-store
+kubectl get pods,svc,ingress -n feature-serving-ns
 helm lint helm/feast-api
-helm template feast-api helm/feast-api -n feature-store -f helm/feast-api/values.yaml
+helm template feast-api helm/feast-api -n feature-serving-ns -f helm/feast-api/values.yaml
 ```
 
 Do not assume readiness proves backing services work; check API health and

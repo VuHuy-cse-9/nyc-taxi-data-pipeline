@@ -5,7 +5,7 @@ set -Eeuo pipefail
 HARBOR_PULL_REGISTRY="${HARBOR_K3D_REGISTRY:-${HARBOR_PULL_REGISTRY:-${HARBOR_REGISTRY}}}"
 
 SOURCE_NAMESPACE="${HARBOR_PULL_SECRET_SOURCE_NAMESPACE:-jenkins}"
-TARGET_NAMESPACES=(airflow confluent data-platform feature-store flink jenkins)
+TARGET_NAMESPACES=(orchestrator-ns message-queue-ns computing-ns feature-serving-ns jenkins)
 
 for namespace in "${TARGET_NAMESPACES[@]}"; do
     kubectl get secret harbor-image-pull -n "${SOURCE_NAMESPACE}" -o json |

@@ -1,5 +1,7 @@
 # Infisical Deployment and Secret Migration Plan
 
+This document records the original Infisical rollout. See the [current Kubernetes layout](README.md#kubernetes-setup) and [Infisical k3d guide](helm/infisical/README-k3d.md) for deployment namespaces.
+
 ## Implementation status on `feat/infisical`
 
 - Vendored and pinned the Infisical standalone chart at `1.12.16` / `v0.167.26` under `helm/infisical` and deployed it in `secret-management`.

@@ -18,12 +18,12 @@ docker build -f src/online_pipeline/stream_engine/Dockerfile.kubernetes \
   -t localhost:5000/nyc-data-platform/online-flink-k8s:1.2 .
 docker push localhost:5000/nyc-data-platform/online-flink-k8s:1.2
 
-kubectl create namespace flink --dry-run=client -o yaml | kubectl apply -f -
-kubectl get secret harbor-image-pull -n airflow -o yaml \
-  | sed 's/namespace: airflow/namespace: flink/' \
+kubectl create namespace computing-ns --dry-run=client -o yaml | kubectl apply -f -
+kubectl get secret harbor-image-pull -n orchestrator-ns -o yaml \
+  | sed 's/namespace: orchestrator-ns/namespace: computing-ns/' \
   | kubectl apply -f -
 helm upgrade --install taxi-streaming helm/flink-operator \
-  --namespace flink --wait --timeout 10m
+  --namespace computing-ns --wait --timeout 10m
 ```
 
 The operator supports Flink 2.2. The operator webhook is disabled in the local values to
@@ -34,7 +34,7 @@ The default Kafka and Schema Registry endpoints match the CFK services from
 `helm/confluent/platform.yaml`. Override these for a separately hosted broker:
 
 ```bash
-helm upgrade --install taxi-streaming helm/flink-operator -n flink \
+helm upgrade --install taxi-streaming helm/flink-operator -n computing-ns \
   --set flink.kafkaBootstrapServers=broker.example.net:9092 \
   --set flink.schemaRegistryHostPort=schemaregistry.example.net:8081 \
   --wait --timeout 10m
@@ -72,8 +72,8 @@ Upgrade the release to turn on collection:
 
 ```bash
 helm upgrade taxi-streaming helm/flink-operator \
-  --namespace flink --wait --timeout 10m
-kubectl get servicemonitor taxi-flink-metrics -n flink
+  --namespace computing-ns --wait --timeout 10m
+kubectl get servicemonitor taxi-flink-metrics -n computing-ns
 ```
 
 Flink reporter settings apply when its JobManager and TaskManager processes

@@ -2,8 +2,8 @@
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-namespace=${1:-data-platform}
-pull_secret_namespace=${HARBOR_PULL_SECRET_NAMESPACE:-feature-store}
+namespace=${1:-computing-ns}
+pull_secret_namespace=${HARBOR_PULL_SECRET_NAMESPACE:-jenkins}
 set -a
 # shellcheck disable=SC1091
 source "$repo_root/.env"

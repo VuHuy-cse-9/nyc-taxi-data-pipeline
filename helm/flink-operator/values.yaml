@@ -2,7 +2,7 @@ flink-kubernetes-operator:
   # Keep operator RBAC namespaced so Jenkins can upgrade Flink jobs without
   # cluster-wide ClusterRole/ClusterRoleBinding permissions.
   watchNamespaces:
-    - flink
+    - computing-ns
   image:
     tag: "1.16.0"
   webhook:
@@ -29,8 +29,8 @@ monitoring:
 flink:
   image: harbor.code-repository.services.local:5000/nyc-data-platform/online-flink-k8s:1.2
   version: v2_2
-  kafkaBootstrapServers: kafka.confluent.svc.cluster.local:9071
-  schemaRegistryHostPort: schemaregistry.confluent.svc.cluster.local:8081
+  kafkaBootstrapServers: kafka.message-queue-ns.svc.cluster.local:9071
+  schemaRegistryHostPort: schemaregistry.message-queue-ns.svc.cluster.local:8081
   # Increment to explicitly restart all FlinkDeployment jobs through the operator.
   restartNonce: 2
   restartStrategy:

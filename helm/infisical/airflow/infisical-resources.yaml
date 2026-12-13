@@ -2,7 +2,7 @@ apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalConnection
 metadata:
   name: infisical
-  namespace: airflow
+  namespace: orchestrator-ns
 spec:
   address: http://infisical-infisical.secret-management.svc.cluster.local:8080/api
 ---
@@ -10,31 +10,31 @@ apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalAuth
 metadata:
   name: minio
-  namespace: airflow
+  namespace: orchestrator-ns
 spec:
   infisicalConnectionRef:
     name: infisical
-    namespace: airflow
+    namespace: orchestrator-ns
   method: universal
   universal:
     clientIdRef:
       name: airflow-infisical-auth
-      namespace: airflow
+      namespace: orchestrator-ns
       key: clientId
     clientSecretRef:
       name: airflow-infisical-auth
-      namespace: airflow
+      namespace: orchestrator-ns
       key: clientSecret
 ---
 apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalStaticSecret
 metadata:
   name: minio-credentials
-  namespace: airflow
+  namespace: orchestrator-ns
 spec:
   infisicalAuthRef:
     name: minio
-    namespace: airflow
+    namespace: orchestrator-ns
   sources:
     - projectSlug: data-platform-storage-vs-z0
       environmentSlug: dev
@@ -43,7 +43,7 @@ spec:
     refreshInterval: 1m
   targets:
     - name: airflow-minio-credentials
-      namespace: airflow
+      namespace: orchestrator-ns
       kind: Secret
       creationPolicy: Owner
       secretType: Opaque
@@ -52,4 +52,4 @@ spec:
         data:
           MINIO_ACCESS_KEY: '{{ .minio_access_key.Value }}'
           MINIO_SECRET_KEY: '{{ .minio_secret_key.Value }}'
-          MINIO_ENDPOINT: '{{ .minio_endpoint.Value }}'
+          MINIO_ENDPOINT: minio.storage-ns.svc.cluster.local:9000

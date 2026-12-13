@@ -2,14 +2,14 @@
 
 This directory combines the Debezium operator chart settings with a
 Kafka Connect worker and ingress resources. The upstream operator release is
-`debezium-operator` in namespace `debezium-ns`, chart version 3.7.1. The worker
+`debezium-operator` in namespace `message-queue-ns`, chart version 3.7.1. The worker
 is stateless; its connector offsets and configs live in Kafka.
 
 ## Local traffic
 
 - Context: `k3d-data-platform-cluster`; ingress class: `nginx`.
 - Connect REST endpoint: `http://debezium-connect.localhost:8080/connectors`.
-- Kafka Connect uses the CFK internal listener in namespace `confluent`.
+- Kafka Connect uses the CFK internal listener in namespace `message-queue-ns`.
 - The Cassandra Compose source reaches Kafka through ingress-nginx TCP
   port/NodePort `30092`; PostgreSQL
   and MongoDB sources use the local ingress and endpoints in `.env`.
@@ -23,11 +23,11 @@ ingress are ready before starting `local/docker-compose.source.yaml`.
 ```bash
 kubectl config current-context
 helm upgrade --install debezium-operator debezium/debezium-operator \
-  --version 3.7.1 -n debezium-ns --create-namespace \
+  --version 3.7.1 -n message-queue-ns --create-namespace \
   -f helm/debezium/operator-values.yaml --wait --timeout 5m
 kubectl apply -f helm/debezium/operator-resources.yaml
 kubectl apply -f helm/debezium/connect-and-ingress.yaml
-kubectl get pods,ingress -n debezium-ns
+kubectl get pods,ingress -n message-queue-ns
 ```
 
 Connector registration uses credentials from the ignored root `.env`; keep

@@ -15,7 +15,7 @@ env:
   FEAST_PROVIDER: local
   FEAST_REGISTRY_TYPE: sql
   FEAST_OFFLINE_STORE_TYPE: trino
-  FEAST_TRINO_HOST: trino.trino.svc.cluster.local
+  FEAST_TRINO_HOST: trino.computing-ns.svc.cluster.local
   FEAST_TRINO_PORT: "8080"
   FEAST_TRINO_CATALOG: silver
   FEAST_TRINO_USER: feast

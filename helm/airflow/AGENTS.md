@@ -28,9 +28,9 @@ Jenkins sync flow in `DAG_SYNC.md`. From the repository root:
 kubectl config current-context
 kubectl get storageclass local-path
 kubectl get ingressclass nginx
-helm upgrade --install airflow helm/airflow -n airflow --create-namespace \
+helm upgrade --install airflow helm/airflow -n orchestrator-ns --create-namespace \
   -f helm/airflow/values-k3d.yaml --wait --timeout 15m
-kubectl get pods,ingress,pvc -n airflow
+kubectl get pods,ingress,pvc -n orchestrator-ns
 ```
 
 Do not install another ingress controller or replace the upstream chart with

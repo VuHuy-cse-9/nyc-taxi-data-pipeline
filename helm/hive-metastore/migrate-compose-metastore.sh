@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-namespace=${1:-data-platform}
+namespace=${1:-computing-ns}
 dump_dir=$(mktemp -d)
 trap 'kubectl scale deployment/hive-metastore -n "$namespace" --replicas=1 >/dev/null; rm -rf "$dump_dir"' EXIT
 

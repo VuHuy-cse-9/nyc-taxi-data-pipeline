@@ -3,7 +3,7 @@
 This guide describes a DAG-only delivery flow for the k3d deployment in this
 repository. Airflow mounts a persistent volume at its DAG folder. Jenkins
 checks out and validates a Git commit, then runs a temporary Jenkins build
-agent in the `airflow` namespace with that PVC mounted. The agent copies the
+agent in the `orchestrator-ns` namespace with that PVC mounted. The agent copies the
 selected DAG files into the volume. Airflow's DAG processor discovers the
 updated files on its next scan; DAG-only releases do not rebuild the Airflow
 image or run a Helm upgrade.
@@ -25,11 +25,11 @@ Jenkins build pod with access to the Airflow PVC.
   not need GitHub credentials or a publisher Job.
 
 PVCs are namespace-scoped, so an agent in `jenkins` cannot mount a claim in
-`airflow`. The DAG-sync Jenkins agent must run in `airflow`. The current
+`orchestrator-ns`. The DAG-sync Jenkins agent must run in `orchestrator-ns`. The current
 Jenkins Kubernetes plugin configuration defaults build agents to `jenkins`;
 configure a job-specific pod template/agent namespace for this pipeline. The
 Jenkins controller's Kubernetes identity must be allowed to create, inspect,
-and delete that agent pod in `airflow`. The existing `jenkins-deployer`
+and delete that agent pod in `orchestrator-ns`. The existing `jenkins-deployer`
 identity and its RoleBinding provide application deployment permissions to
 build agents, but do not automatically grant the controller permission to
 schedule agents in another namespace. Add a narrow Role/RoleBinding for the
@@ -81,10 +81,10 @@ Airflow-version change still needs the Airflow image deployment process.
 Apply the storage change using the existing values file:
 
 ```bash
-helm upgrade --install airflow helm/airflow -n airflow --create-namespace \
+helm upgrade --install airflow helm/airflow -n orchestrator-ns --create-namespace \
   -f helm/airflow/values-k3d.yaml --wait --timeout 15m
-kubectl -n airflow get pvc airflow-dags
-kubectl -n airflow get pods
+kubectl -n orchestrator-ns get pvc airflow-dags
+kubectl -n orchestrator-ns get pods
 ```
 
 The Airflow and bundled PostgreSQL chart now read credentials and encryption
@@ -101,7 +101,7 @@ and confirm the PVC is mounted before enabling the Jenkins sync pipeline.
 
 The pipeline is defined in
 [`src/offline_pipeline/orchestrator/Jenkinsfile`](src/offline_pipeline/orchestrator/Jenkinsfile).
-Its job-specific Kubernetes pod runs in `airflow`, mounts `airflow-dags` at
+Its job-specific Kubernetes pod runs in `orchestrator-ns`, mounts `airflow-dags` at
 `/opt/airflow/dags`, and uses the existing pinned Jenkins Kubernetes agent
 image. Other Jenkins pipelines continue to run in the `jenkins` namespace.
 
@@ -110,7 +110,7 @@ from the Jenkins RBAC manifest:
 
 ```bash
 kubectl apply -f helm/jenkins/deployer-rbac.yaml
-kubectl auth can-i create pods -n airflow \
+kubectl auth can-i create pods -n orchestrator-ns \
   --as=system:serviceaccount:jenkins:jenkins
 ```
 
@@ -119,7 +119,7 @@ account creates and manages the agent pod. The agent runs as
 `airflow-dag-sync-agent` with its API token disabled; it needs no Kubernetes
 API permissions to write the mounted volume.
 
-The `airflow` namespace needs the `harbor-image-pull` Secret so the agent can
+The `orchestrator-ns` namespace needs the `harbor-image-pull` Secret so the agent can
 pull the image. Jenkins checks out GitHub using the credentials configured on
 the Jenkins job's SCM; no GitHub credential is copied to Kubernetes.
 
@@ -175,9 +175,9 @@ belong in the Airflow image pipeline.
 Check the DAG folder from Airflow and the agent logs from Jenkins:
 
 ```bash
-kubectl -n airflow exec deployment/airflow-dag-processor -- \
+kubectl -n orchestrator-ns exec deployment/airflow-dag-processor -- \
   sh -c 'readlink /opt/airflow/dags/current && ls -l /opt/airflow/dags/current'
-kubectl -n airflow logs deployment/airflow-dag-processor --since=10m
+kubectl -n orchestrator-ns logs deployment/airflow-dag-processor --since=10m
 ```
 
 Confirm the expected DAG IDs in the Airflow UI/API and check processor logs

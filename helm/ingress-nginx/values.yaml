@@ -1267,7 +1267,7 @@ imagePullSecrets: []
 ## Ref: https://github.com/kubernetes/ingress-nginx/blob/main/docs/user-guide/exposing-tcp-udp-services.md
 ##
 tcp:
-  "30092": confluent/kafka-0-internal:9092
+  "30092": message-queue-ns/kafka-0-internal:9092
 #  "8080": "default/example-tcp-svc:9000"
 
 # -- UDP service key-value pairs

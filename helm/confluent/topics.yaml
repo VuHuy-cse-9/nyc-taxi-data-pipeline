@@ -2,7 +2,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: KafkaTopic
 metadata:
   name: clean-fhvhv-taxi
-  namespace: confluent
+  namespace: message-queue-ns
 spec:
   name: clean.fhvhv_taxi
   partitionCount: 1
@@ -14,7 +14,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: KafkaTopic
 metadata:
   name: clean-green-taxi
-  namespace: confluent
+  namespace: message-queue-ns
 spec:
   name: clean.green_taxi
   partitionCount: 1
@@ -26,7 +26,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: KafkaTopic
 metadata:
   name: clean-yellow-taxi
-  namespace: confluent
+  namespace: message-queue-ns
 spec:
   name: clean.yellow_taxi
   partitionCount: 1
@@ -38,7 +38,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: KafkaTopic
 metadata:
   name: online-feature
-  namespace: confluent
+  namespace: message-queue-ns
 spec:
   name: online-feature
   partitionCount: 1

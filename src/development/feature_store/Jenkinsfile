@@ -85,7 +85,7 @@ pipeline {
             steps {
                 sh """
                     helm upgrade --install feast-api helm/feast-api \\
-                      --namespace feature-store \\
+                      --namespace feature-serving-ns \\
                       --values helm/feast-api/values.yaml \\
                       --values helm/feast-api/values-k3d.yaml \\
                       --set-string image.tag=dev \\

@@ -2,7 +2,7 @@
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-namespace=${1:-superset}
+namespace=${1:-dashboard-ns}
 set -a
 # shellcheck disable=SC1091
 source "$repo_root/src/development/dashboard/.env.runtime"

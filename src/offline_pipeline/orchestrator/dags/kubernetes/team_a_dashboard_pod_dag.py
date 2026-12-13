@@ -28,7 +28,7 @@ def make_batch_pod(task_id, name, module, env_vars, env_from=None):
     return KubernetesPodOperator(
         task_id=task_id,
         name=name,
-        namespace="airflow",
+        namespace="orchestrator-ns",
         image=IMAGE,
         cmds=["uv", "run", "-m"],
         arguments=[module],

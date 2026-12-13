@@ -1,7 +1,7 @@
 # Debezium sources for the Compose databases
 
 The cluster context checked for this setup is `k3d-data-platform-cluster`.
-The namespace is `debezium-ns`; the existing ingress class is `nginx`, and the
+The namespace is `message-queue-ns`; the existing ingress class is `nginx`, and the
 cluster's default storage class is `local-path`. No PVC is needed by the
 Debezium operator or this Connect worker: connector offsets/configuration are
 stored in Kafka, and the worker itself is stateless.
@@ -66,7 +66,7 @@ Review the cluster target and chart before deployment:
 
 ```bash
 kubectl config current-context
-kubectl get namespace confluent nginx-ingress
+kubectl get namespace message-queue-ns nginx-ingress
 kubectl get ingressclass nginx
 kubectl get storageclass local-path
 helm repo add debezium https://charts.debezium.io
@@ -82,7 +82,7 @@ limits.
 ```bash
 helm upgrade --install debezium-operator debezium/debezium-operator \
   --version 3.7.1 \
-  --namespace debezium-ns --create-namespace \
+  --namespace message-queue-ns --create-namespace \
   --values helm/debezium/operator-values.yaml \
   --wait --timeout 5m
 kubectl apply -f helm/debezium/operator-resources.yaml
@@ -97,8 +97,8 @@ start the sources and generators:
 
 ```bash
 docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
-kubectl get pods -n debezium-ns
-kubectl get kafkatopics -n confluent
+kubectl get pods -n message-queue-ns
+kubectl get kafkatopics -n message-queue-ns
 curl -H 'Host: debezium-connect.localhost' http://localhost:8080/connectors
 ```
 
@@ -132,7 +132,7 @@ Compose service and PostgreSQL/MongoDB are managed through the Connect REST API.
 
 ```bash
 helm template debezium-operator debezium/debezium-operator \
-  --version 3.7.1 --namespace debezium-ns \
+  --version 3.7.1 --namespace message-queue-ns \
   --values helm/debezium/operator-values.yaml
 kubectl apply --dry-run=server -f helm/debezium/operator-resources.yaml
 kubectl apply --dry-run=server -f helm/debezium/connect-and-ingress.yaml

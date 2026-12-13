@@ -14,8 +14,8 @@ inputs; keep their values out of Helm arguments and Git.
 docker build -f helm/superset/Dockerfile -t nyc-taxi-superset:6.0.0 .
 k3d image import nyc-taxi-superset:6.0.0 --cluster data-platform-cluster
 helm dependency update helm/superset
-./helm/superset/create-secrets.sh superset
-helm upgrade --install superset helm/superset -n superset --create-namespace \
+./helm/superset/create-secrets.sh dashboard-ns
+helm upgrade --install superset helm/superset -n dashboard-ns --create-namespace \
   -f helm/superset/values-k3d.yaml --no-hooks --wait --timeout 15m
 ```
 
@@ -28,7 +28,7 @@ web container.
 ## Inspect
 
 ```bash
-kubectl get pods,ingress,servicemonitor -n superset
+kubectl get pods,ingress,servicemonitor -n dashboard-ns
 helm lint helm/superset -f helm/superset/values-k3d.yaml
 ```
 

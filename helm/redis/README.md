@@ -2,14 +2,14 @@
 
 This chart deploys one persistent Redis instance as a ClusterIP service. With
 release name `feast-redis`, the client endpoint is
-`feast-redis.feature-store.svc.cluster.local:6379`. Redis is not exposed via
+`feast-redis.feature-serving-ns.svc.cluster.local:6379`. Redis is not exposed via
 Ingress or NodePort.
 
 Install it in the Feast namespace before the Feast APIs:
 
 ```bash
 helm upgrade --install feast-redis ./helm/redis \
-  --namespace feature-store --create-namespace \
+  --namespace feature-serving-ns --create-namespace \
   --wait --timeout 5m
 ```
 

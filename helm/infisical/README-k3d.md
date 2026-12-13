@@ -10,10 +10,9 @@ Create the namespaces watched by the operator, then deploy Infisical and its ope
 
 ```bash
 kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
-kubectl create namespace spark --dry-run=client -o yaml | kubectl apply -f -
-kubectl create namespace trino --dry-run=client -o yaml | kubectl apply -f -
-kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
-kubectl create namespace confluent --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace computing-ns --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace orchestrator-ns --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace message-queue-ns --dry-run=client -o yaml | kubectl apply -f -
 ./helm/infisical/install-k3d.sh secret-management
 ./helm/infisical-secrets-operator/install-k3d.sh secret-management
 ```
@@ -33,7 +32,7 @@ kubectl get secret infisical-runtime -n secret-management \
 ```
 
 The secrets operator runs in `secret-management` and is configured to watch
-the `monitoring`, `spark`, `trino`, `airflow`, and `confluent` namespaces. Its current API uses
+the `monitoring`, `computing-ns`, `orchestrator-ns`, and `message-queue-ns` namespaces. Its current API uses
 `InfisicalConnection`, `InfisicalAuth`, and `InfisicalStaticSecret` resources.
 The Spark MinIO credential sync is described in
 [`spark/README.md`](spark/README.md). It requires a separate machine identity

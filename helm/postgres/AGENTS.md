@@ -2,9 +2,9 @@
 
 This is the vendored `postgres/postgres` chart with local health probes and
 Secret-backed environment variables. The live release is `datamart` in
-namespace `data-platform`; the profile runs PostgreSQL 17 with one 10Gi
+namespace `storage-ns`; the profile runs PostgreSQL 17 with one 10Gi
 `local-path` PVC. Its ClusterIP service is
-`datamart-postgres.data-platform.svc.cluster.local:5432`.
+`datamart-postgres.storage-ns.svc.cluster.local:5432`.
 
 The Secret `datamart-postgres-auth` supplies database credentials. Keep the
 ignored `datamart-postgres-secret.yaml` private; do not commit it or print its
@@ -19,9 +19,9 @@ connector's table schema and primary key must stay aligned with the Flink
 kubectl config current-context
 kubectl get storageclass local-path
 kubectl apply -f helm/postgres/datamart-postgres-secret.yaml
-helm upgrade --install datamart helm/postgres -n data-platform \
+helm upgrade --install datamart helm/postgres -n storage-ns \
   -f helm/postgres/values-k3d.yaml --wait --timeout 10m
-kubectl get pods,pvc,svc -n data-platform
+kubectl get pods,pvc,svc -n storage-ns
 ```
 
 This PVC is node-local, non-HA, and has a Delete reclaim policy. Back up its

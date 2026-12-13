@@ -31,7 +31,7 @@ os.execvp("feast", ["feast", "materialize-incremental", sys.argv[1]])
 
 with DAG(
     dag_id="feast_materialization_dag",
-    description="Incrementally materialize Trino features into Redis hourly",
+    description="Incrementally materialize datamart features into Redis hourly",
     start_date=datetime(2025, 1, 1),
     schedule="@hourly",
     catchup=False,
@@ -46,7 +46,7 @@ with DAG(
     materialize_features = KubernetesPodOperator(
         task_id="materialize_features_incrementally",
         name="feast-materialize",
-        namespace="airflow",
+        namespace="orchestrator-ns",
         image=IMAGE,
         cmds=["python", "-c"],
         arguments=[
@@ -58,14 +58,16 @@ with DAG(
             "FEAST_PROJECT": "nyc_taxi",
             "FEAST_PROVIDER": "local",
             "FEAST_REGISTRY_TYPE": "sql",
-            "FEAST_OFFLINE_STORE_TYPE": "trino",
-            "FEAST_TRINO_HOST": "trino.trino.svc.cluster.local",
+            "FEAST_OFFLINE_STORE_TYPE": os.environ.get("FEAST_OFFLINE_STORE_TYPE", "trino"),
+            "FEAST_TRINO_HOST": "trino.computing-ns.svc.cluster.local",
             "FEAST_TRINO_PORT": "8080",
             "FEAST_TRINO_CATALOG": "silver",
             "FEAST_TRINO_USER": "feast",
             "FEAST_TRINO_DATASET": "default",
+            "DATAMART_SCHEMA": "public",
+            "DATAMART_SSLMODE": "disable",
             "FEAST_ONLINE_STORE_TYPE": "redis",
-            "FEAST_ONLINE_STORE": "feast-redis.feature-store.svc.cluster.local:6379",
+            "FEAST_ONLINE_STORE": "feast-redis.feature-serving-ns.svc.cluster.local:6379",
             "FEAST_KEY_TTL_SECONDS": "31536000",
         },
         env_from=[

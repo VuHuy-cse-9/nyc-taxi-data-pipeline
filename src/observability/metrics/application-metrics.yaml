@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: datamart-postgres-exporter
-  namespace: data-platform
+  namespace: storage-ns
   labels:
     app.kubernetes.io/name: datamart-postgres-exporter
 spec:
@@ -57,7 +57,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: datamart-postgres-exporter
-  namespace: data-platform
+  namespace: storage-ns
   labels:
     app.kubernetes.io/name: datamart-postgres-exporter
     monitoring-job: datamart-postgres
@@ -81,7 +81,7 @@ metadata:
 spec:
   namespaceSelector:
     matchNames:
-      - data-platform
+      - storage-ns
   selector:
     matchLabels:
       app.kubernetes.io/name: datamart-postgres-exporter
@@ -101,7 +101,7 @@ metadata:
 spec:
   namespaceSelector:
     matchNames:
-      - confluent
+      - message-queue-ns
   selector:
     matchLabels:
       cr-name: kafka
@@ -121,7 +121,7 @@ metadata:
 spec:
   namespaceSelector:
     matchNames:
-      - confluent
+      - message-queue-ns
   selector:
     matchLabels:
       cr-name: connect
@@ -141,7 +141,7 @@ metadata:
 spec:
   namespaceSelector:
     matchNames:
-      - debezium-ns
+      - message-queue-ns
   selector:
     matchLabels:
       app.kubernetes.io/name: debezium-connect-exporter

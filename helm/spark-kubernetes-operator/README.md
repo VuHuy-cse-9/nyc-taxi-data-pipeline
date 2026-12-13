@@ -15,7 +15,7 @@ docker build -f src/offline_pipeline/batch_engine/spark/Dockerfile \
 k3d image import localhost:5000/nyc-data-platform/offline-spark:1.9 \
   --cluster data-platform-cluster
 helm upgrade --install spark-operator helm/spark-kubernetes-operator \
-  --namespace spark --create-namespace \
+  --namespace computing-ns --create-namespace \
   --values helm/spark-kubernetes-operator/values-k3d.yaml \
   --wait --timeout 5m
 ```
@@ -35,8 +35,8 @@ kubectl apply -f helm/spark-kubernetes-operator/spark-internal-traffic-network-p
 
 The Spark Connect server uses the standalone master and worker managed by the
 operator. Its service is internal to Kubernetes at
-`sc://spark-connect.spark.svc.cluster.local:15002`. From a workstation, use
-`kubectl -n spark port-forward service/spark-connect 15002:15002` and connect to
+`sc://spark-connect.computing-ns.svc.cluster.local:15002`. From a workstation, use
+`kubectl -n computing-ns port-forward service/spark-connect 15002:15002` and connect to
 `sc://localhost:15002`.
 
 The deployment mirrors the Compose resource settings: one master (0.5 CPU / 1
@@ -50,7 +50,7 @@ authentication is configured.
 The Spark image includes `metrics.properties`, which enables the built-in
 Prometheus servlet and JVM metrics. Rebuild and import the image after changing
 the Spark metrics file. The `values-spark.yaml` monitoring overlay discovers
-the master, worker, and Connect driver pods in the `spark` namespace by their
+the master, worker, and Connect driver pods in the `computing-ns` namespace by their
 Spark Operator role labels. The metrics NetworkPolicy allows Prometheus access
 to the Spark UI metrics ports; the internal traffic policy allows Spark
 components in `spark` to communicate and Airflow in `airflow` to reach Spark
@@ -59,8 +59,8 @@ Connect on port `15002`.
 ## Check status
 
 ```bash
-kubectl -n spark get sparkcluster,sparkapp,pods,svc
-kubectl -n spark logs spark-connect-0-driver -c spark-kubernetes-driver
+kubectl -n computing-ns get sparkcluster,sparkapp,pods,svc
+kubectl -n computing-ns logs spark-connect-0-driver -c spark-kubernetes-driver
 ```
 
 The chart requires Kubernetes 1.35 or newer. Spark cluster and Connect resources

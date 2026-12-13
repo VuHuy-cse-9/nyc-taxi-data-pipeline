@@ -105,7 +105,7 @@ pipeline {
             steps {
                 sh """
                     helm upgrade --install taxi-streaming helm/flink-operator \\
-                      --namespace flink \\
+                      --namespace computing-ns \\
                       --values helm/flink-operator/values.yaml \\
                       --set-string flink.image=${env.HARBOR_K3D_REGISTRY ?: 'harbor.code-repository.services.local:5000'}/nyc-data-platform/online-flink-k8s:1.${env.BUILD_NUMBER} \\
                       --wait --timeout 10m

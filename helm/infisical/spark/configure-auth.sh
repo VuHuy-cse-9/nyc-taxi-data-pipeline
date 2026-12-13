@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NAMESPACE="${1:-spark}"
+NAMESPACE="${1:-computing-ns}"
 CLIENT_ID="${INFISICAL_CLIENT_ID:-}"
 if [[ -z "${CLIENT_ID}" ]]; then
   read -r -p 'Infisical Universal Auth client ID: ' CLIENT_ID

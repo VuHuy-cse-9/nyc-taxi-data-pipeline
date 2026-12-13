@@ -1,7 +1,7 @@
 pipeline {
     agent {
         kubernetes {
-            namespace 'airflow'
+            namespace 'orchestrator-ns'
             yaml '''
 apiVersion: v1
 kind: Pod
