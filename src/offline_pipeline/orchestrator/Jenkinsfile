@@ -12,7 +12,7 @@ spec:
     - name: harbor-image-pull
   containers:
     - name: jnlp
-      image: 192.168.2.21:5000/nyc-data-platform/jenkins-k8s-agent:2.590-helm
+      image: harbor.code-repository.services.local:5000/nyc-data-platform/jenkins-k8s-agent:2.590-helm
       imagePullPolicy: IfNotPresent
       volumeMounts:
         - name: airflow-dags

@@ -13,7 +13,7 @@ aligned with the streaming code under `src/online_pipeline/stream_engine/`.
 - The application reads raw CDC topics, writes `clean.fhvhv_taxi`,
   `clean.green_taxi`, `clean.yellow_taxi`, and then writes `online-feature`.
 - Kubernetes pulls the PyFlink image from Harbor at
-  `192.168.2.21:5000/nyc-data-platform/online-flink-k8s`; each job pod needs
+  `harbor.code-repository.services.local:5000/nyc-data-platform/online-flink-k8s`; each job pod needs
   `harbor-image-pull` in the `flink` namespace.
 - The feature job UI uses the existing `nginx` IngressClass at
   `http://flink.localhost:8080`.

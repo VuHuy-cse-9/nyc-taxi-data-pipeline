@@ -27,7 +27,7 @@ monitoring:
     namespace: monitoring
 
 flink:
-  image: 192.168.2.21:5000/nyc-data-platform/online-flink-k8s:1.2
+  image: harbor.code-repository.services.local:5000/nyc-data-platform/online-flink-k8s:1.2
   version: v2_2
   kafkaBootstrapServers: kafka.confluent.svc.cluster.local:9071
   schemaRegistryHostPort: schemaregistry.confluent.svc.cluster.local:8081

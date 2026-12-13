@@ -1,7 +1,7 @@
 # Cluster-specific Feast API configuration. Runtime database credentials are
 # supplied by the untracked feast-runtime-credentials Secret in this namespace.
 image:
-  repository: 192.168.2.21:5000/nyc-data-platform/development-feature-store
+  repository: harbor.code-repository.services.local:5000/nyc-data-platform/development-feature-store
   tag: dev
   pullPolicy: Always
 

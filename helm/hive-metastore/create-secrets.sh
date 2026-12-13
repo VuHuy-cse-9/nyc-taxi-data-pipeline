@@ -4,11 +4,11 @@ set -eu
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 namespace=${1:-data-platform}
 pull_secret_namespace=${HARBOR_PULL_SECRET_NAMESPACE:-feature-store}
-registry_host=${HARBOR_REGISTRY_HOST:-172.18.0.1:5000}
 set -a
 # shellcheck disable=SC1091
 source "$repo_root/.env"
 set +a
+registry_host=${HARBOR_REGISTRY_HOST:-${HARBOR_K3D_REGISTRY:-harbor.code-repository.services.local:5000}}
 
 : "${METADATA_DB:?Set METADATA_DB in .env}"
 : "${METADATA_USER:?Set METADATA_USER in .env}"

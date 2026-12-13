@@ -6,7 +6,10 @@ metadata:
     app.kubernetes.io/name: harbor-proxy
     app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
-  type: NodePort
+  type: {{ .Values.service.type }}
+  {{- with .Values.service.clusterIP }}
+  clusterIP: {{ . | quote }}
+  {{- end }}
   selector:
     app.kubernetes.io/name: harbor-proxy
     app.kubernetes.io/instance: {{ .Release.Name }}
@@ -14,5 +17,7 @@ spec:
     - name: registry
       port: {{ .Values.service.port }}
       targetPort: registry
+      {{- if eq .Values.service.type "NodePort" }}
       nodePort: {{ .Values.service.nodePort }}
+      {{- end }}
       protocol: TCP

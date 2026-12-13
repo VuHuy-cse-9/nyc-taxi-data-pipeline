@@ -10,6 +10,8 @@ harbor:
   port: 5000
 
 service:
+  type: NodePort
+  clusterIP: ""
   port: 5000
   nodePort: 30500
 

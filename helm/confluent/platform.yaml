@@ -160,7 +160,7 @@ metadata:
 spec:
   replicas: 1
   image:
-    application: 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
+    application: harbor.code-repository.services.local:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
     init: confluentinc/confluent-init-container:3.4.0
     pullPolicy: IfNotPresent
     pullSecretRef:

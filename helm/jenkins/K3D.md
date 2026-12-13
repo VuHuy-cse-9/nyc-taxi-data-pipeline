@@ -31,32 +31,16 @@ set +a
 docker build -t "nyc-data-platform/jenkins-k8s-agent:2.590-helm" \
   -f src/jenkins/k8s-agent/Dockerfile src/jenkins/k8s-agent
 docker tag nyc-data-platform/jenkins-k8s-agent:2.590-helm \
-  "${HARBOR_IMAGE}/jenkins-k8s-agent:2.590-helm"
-docker push "${HARBOR_IMAGE}/jenkins-k8s-agent:2.590-helm"
+  "${HARBOR_REGISTRY}/nyc-data-platform/jenkins-k8s-agent:2.590-helm"
+docker push "${HARBOR_REGISTRY}/nyc-data-platform/jenkins-k8s-agent:2.590-helm"
 ```
 
-Install the shared proxy before configuring the k3s registry mirror:
-
-```bash
-helm upgrade --install harbor-proxy ./helm/harbor-proxy \
-  --namespace registry --create-namespace --wait
-```
-
-Copy `helm/harbor-proxy/registries-k3d.yaml` into each k3d node at
-`/etc/rancher/k3s/registries.yaml`, then restart that node. The mirror endpoint
-uses the Docker network gateway, while the Harbor hostname in image references
-and pull Secrets comes from `HARBOR_REGISTRY`. Keep those pull Secrets keyed to
-the same registry address.
-
-When the registry IP changes, update `HARBOR_REGISTRY` in the root `.env`, then
-rekey the existing pull Secrets using the one in `jenkins` as the source:
-
-```bash
-set -a
-source .env
-set +a
-HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
-```
+Set up the [shared Harbor proxy](../harbor-proxy/README.md) and refresh the
+`harbor-image-pull` Secret in the Jenkins namespace before installing agents.
+Agents use `HARBOR_K3D_REGISTRY` for their images and for Docker-in-Docker.
+When setting up Jenkins jobs whose builds run in k3d, pass
+`HARBOR_REGISTRY="$HARBOR_K3D_REGISTRY"` to `create-pipelines.sh` so they publish
+through the same hostname.
 
 Install or update the release:
 
@@ -68,8 +52,8 @@ helm upgrade --install jenkins ./helm/jenkins \
   --namespace jenkins \
   --create-namespace \
   --values helm/jenkins/values-k3d.yaml \
-  --set-string "agent.image.registry=${HARBOR_REGISTRY}" \
-  --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_REGISTRY}" \
+  --set-string "agent.image.registry=${HARBOR_K3D_REGISTRY}" \
+  --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_K3D_REGISTRY}" \
   --wait --timeout 10m
 ```
 

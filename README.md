@@ -72,30 +72,14 @@ kubectl get storageclass local-path
    kubectl get pods,svc -n nginx-ingress
    ```
 
-2. **Configure Harbor and image pulls.** Set `HARBOR_REGISTRY` to the host's LAN address (currently `192.168.1.7:5000`) and `HARBOR_K3D_REGISTRY` to the k3d Docker network gateway (`172.18.0.1:5000`) in the ignored root `.env`; `.env.example` documents both. For shell commands that use Harbor, load the environment with `set -a; source .env; set +a`. Jenkins derives the registry URL and project path from `HARBOR_REGISTRY`; k3d workloads use `HARBOR_K3D_REGISTRY` to reach the HTTP registry through the configured containerd mirror. For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images.
+2. **Configure Harbor and image pulls.** Kubernetes workloads use
+   `harbor.code-repository.services.local:5000` for Harbor images. The
+   [Harbor proxy guide](helm/harbor-proxy/README.md) covers deploying the
+   ClusterIP Service, configuring k3d, and refreshing pull Secrets. When the
+   Harbor server moves, update `harbor.host` in
+   `helm/harbor-proxy/values-k3d.yaml` and upgrade that release. Set
+   `HARBOR_REGISTRY` separately if you publish directly from the host.
 
-   When Harbor's LAN IP changes, update `HARBOR_REGISTRY` in `.env` and update the Jenkins namespace's `harbor-image-pull` Secret for the new address. Keep `HARBOR_K3D_REGISTRY` set to the gateway in the k3d registry mirror config. Load the environment and refresh the workload pull Secrets from the Jenkins namespace:
-
-   ```bash
-   set -a
-   source .env
-   set +a
-   HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
-   ```
-
-   Jenkins publishing and the Jenkins agent image use `HARBOR_REGISTRY`. The refresh script adds the `HARBOR_K3D_REGISTRY` key while preserving the existing registry entries in the Jenkins pull Secret.
-
-   The Harbor hostname in [src/harbor/harbor.yml](src/harbor/harbor.yml) is `harbor.localhost` so Harbor generates matching UI and API URLs. After changing it, regenerate Harbor's Compose configuration from `src/harbor/installer` with `bash ./prepare`, then start the Compose stack, install the `harbor-proxy` bridge (which forwards to the host Compose port `5000`), and apply the ingress:
-
-   ```bash
-   (cd src/harbor/installer && bash ./prepare)
-   docker compose --project-directory . -f local/docker-compose.harbor.yaml up -d
-   helm upgrade --install harbor-proxy helm/harbor-proxy \
-     -n image-registry --create-namespace --set service.nodePort=30501 --wait
-   kubectl apply -f helm/harbor/harbor-ingress.yaml
-   ```
-
-   The ingress rule uses `harbor.localhost` in namespace `image-registry` and the existing local ingress entry point on host port `8080`; open `http://harbor.localhost:8080`. The Harbor proxy chart's `harbor.host` must resolve to the Docker host gateway from the k3d network (the default is `172.18.0.1`). The proxy uses NodePort `30501` because `30500` is already allocated by the image pull proxy.
 3. **Install datamart PostgreSQL.** Create the `data-platform` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
 
    ```bash
@@ -382,28 +366,24 @@ The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Pyt
    set +a
    helm upgrade --install jenkins helm/jenkins -n jenkins --create-namespace \
      -f helm/jenkins/values-k3d.yaml \
-     --set-string "agent.image.registry=${HARBOR_REGISTRY}" \
-     --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_REGISTRY}" \
+     --set-string "agent.image.registry=${HARBOR_K3D_REGISTRY}" \
+     --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_K3D_REGISTRY}" \
      -f src/observability/jenkins/values-prometheus.yaml \
      --wait --timeout 10m
    kubectl get pods,ingress,servicemonitors -n jenkins
    ```
 
-3. Store the GitHub and Harbor credentials in Jenkins. Set `HARBOR_REGISTRY` in the ignored root `.env` (currently `192.168.1.7:5000`). For a fresh controller, set the Jenkins API variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials) and run the job creation script; it reads that registry value and derives the push URL and project path.
+3. Store the GitHub and Harbor credentials in Jenkins. Set the Jenkins API
+   variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials).
+   Configure jobs that build inside k3d to publish through the proxy.
 
    ```bash
    export JENKINS_URL=http://jenkins.localhost:8080
    set -a
    source .env
    set +a
-   bash src/jenkins/create-pipelines.sh
+   HARBOR_REGISTRY="$HARBOR_K3D_REGISTRY" bash src/jenkins/create-pipelines.sh
    ```
-
-   The custom Jenkins agent image also uses `HARBOR_REGISTRY` for its Harbor
-   tag and Kubernetes pull reference. When the host registry address changes,
-   update the Jenkins namespace's `harbor-image-pull` Secret with the new
-   `HARBOR_REGISTRY` address, then run the pull-secret refresh script above.
-   Keep the Harbor username and password in your local environment.
 
 Configure multibranch jobs using the setup guide. For webhook-triggered single-branch builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. [Pipeline job setup](src/jenkins/SETUP.md#create-the-folder-properties-and-pipeline-jobs)
 

@@ -7,7 +7,7 @@ backing database in the
 on a 5 GiB `local-path` PVC.
 
 The chart requires the `harbor-image-pull` Secret in `data-platform`, scoped
-to the k3d host gateway registry at `172.18.0.1:5000`. It uses the Kubernetes
+to `harbor.code-repository.services.local:5000`. It uses the Kubernetes
 MinIO service at `minio.storage-lakehouse.svc.cluster.local:9000`; change
 `metastore.s3Endpoint` in `values-k3d.yaml` if the object store endpoint
 changes. Credentials are read

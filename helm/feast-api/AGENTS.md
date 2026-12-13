@@ -11,7 +11,7 @@ upgrading the Feast release.
 ## Configure and deploy
 
 Use context `k3d-data-platform-cluster`, namespace `feature-store`, the Harbor
-endpoint `192.168.2.21:5000`, and the existing `nginx` IngressClass. Configure
+endpoint `harbor.code-repository.services.local:5000`, and the existing `nginx` IngressClass. Configure
 the local profile in `values-k3d.yaml`. For local ingress, use
 `feast-online.localhost.com` and `feast-offline.localhost.com`; the host port
 is 8080. In-cluster API ports are 6566 (online) and 8815 (offline).

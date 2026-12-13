@@ -88,7 +88,6 @@ pipeline {
                       --namespace feature-store \\
                       --values helm/feast-api/values.yaml \\
                       --values helm/feast-api/values-k3d.yaml \\
-                      --set-string image.repository=${env.HARBOR_IMAGE}/development-feature-store \\
                       --set-string image.tag=dev \\
                       --set-string rolloutId=${env.BUILD_NUMBER} \\
                       --set imagePullSecrets[0].name=harbor-image-pull \\

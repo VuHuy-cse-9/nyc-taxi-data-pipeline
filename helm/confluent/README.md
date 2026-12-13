@@ -141,9 +141,12 @@ to Harbor from the repository root after restoring the ignored JDBC plugin
 artifacts:
 
 ```bash
+set -a
+source .env
+set +a
 docker build -f helm/confluent/Dockerfile.kafka-connect-jdbc \
-  -t 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc .
-docker push 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
+  -t "${HARBOR_REGISTRY}/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc" .
+docker push "${HARBOR_REGISTRY}/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc"
 # Copy the existing Harbor pull secret into Connect's namespace.
 kubectl get secret harbor-image-pull -n flink -o json \
   | jq '.metadata.namespace="confluent" | del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)' \
