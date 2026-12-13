@@ -1,21 +1,10 @@
 # NYC Taxi Data Platform
 
-## Local Docker Compose stacks
-
-The repository-level Compose files are in [`local/`](local/). Run commands from the repository root and set `--project-directory .` so bind mounts and build contexts continue to resolve from the repository root. For example:
-
-```bash
-docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
-docker compose --project-directory . -f local/docker-compose.source.yaml ps
-docker compose --project-directory . -f local/docker-compose.source.yaml down
-```
-
-Use the same command pattern with `local/docker-compose.<stack>.yaml` for `development`, `feast`, `harbor`, `jenkins`, `offline`, `serving`, `spark`, or `stream`.
-
-This platform processes New York City taxi trip records for analytics and machine learning. Airflow schedules historical processing in Spark, while Debezium, Kafka, and Flink process changes from simulated taxi providers. Trino and Superset provide SQL access and dashboards. Feast defines features for training and inference.
+The NYC Taxi Data Platform demonstrates how a technology company can help a New York City mobility customer compare monthly trip volumes and revenue, monitor current ride demand, and use trip data for analytics and machine learning.
 
 ## Contents
 
+- [Business Problem](#business-problem)
 - [Architecture](#architecture)
 - [Kubernetes setup](#kubernetes-setup)
 - [Offline pipeline](#offline-pipeline)
@@ -39,21 +28,111 @@ This platform processes New York City taxi trip records for analytics and machin
 
 ## Architecture
 
-[![NYC Taxi Data Platform architecture showing Kubernetes workloads and Docker Compose dependencies](assets/architecture.png)](assets/architecture.png)
+![NYC Taxi Data Platform architecture showing Kubernetes workloads and Docker Compose dependencies](assets/architecture.png)
 
 [Editable draw.io diagram](assets/architecture.drawio) · [C4 context, container, and component views](assets/architecture/README.md)
 
-The overview predates the k3d Feast deployment. See the runtime table below for where Feast and Redis run today.
 
-| Runtime | Services |
+## Business Problem
+
+In this scenario, a New York City mobility company works with transportation partners that cover Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). Each partner records trips in its own system. The customer needs a consistent way to compare performance across the three services and track changes in demand between monthly reports.
+
+Our role as the technology provider is to standardize the trip data and give the customer's teams three ways to use it.
+
+| Business need | How the platform supports it |
 | --- | --- |
-| Kubernetes (k3d) | NGINX Ingress, Airflow, Apache Spark Operator with Spark Connect, Confluent Platform, Debezium Connect, Flink, MinIO, Hive Metastore, datamart PostgreSQL, Trino, Superset, Jenkins, Prometheus, Grafana, and the Elastic logging stack. Feast Online and Offline APIs and persistent Redis run in the optional `feature-serving-ns` deployment. |
-| Docker Compose | Harbor, simulated provider databases and data generators, and the standalone Cassandra CDC process |
-| Docker Compose serving | Optional Feast services and the ride forecast API |
+| **Operations dashboards** | Operations teams use monthly trip counts and reported revenue to compare performance by service and pickup zone. Near-real-time views show where trip activity is changing during the day. |
+| **Self-service SQL** | Product owners and analysts use SQL Lab to investigate changes in dashboard metrics, answer follow-up questions, and explore trip-level data. |
+| **Feature APIs** | Data scientists retrieve historical features as of each observation time for analysis and model training. Applications retrieve the latest available features by pickup zone and service for rules such as flagging unusually high demand, or for machine learning use cases such as ride demand forecasting. |
 
-The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB.
+The demo uses public NYC Taxi and Limousine Commission (TLC) trip records for monthly reporting and simulated partner feeds for streaming analytics and feature serving.
+
+![C4 system context diagram showing NYC taxi data providers, the NYC Taxi Data Platform, product owners and data analysts, and data scientists or ML engineers](assets/readme-diagrams/business-system-context.png)
+
+[Editable draw.io diagram](assets/readme-diagrams/business-system-context.drawio)
+
+<!-- The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB. -->
 
 ## Kubernetes setup
+<!-- 
+Overview: Main idea of this setup include
+Prerequisite: K3d version, kubectl version, how much resource does this k3d current consume.
+Step 1: Setup k3d cluster, provide script to setup.
+Step 2: Script to setup nginx ingress.
+Step 3: Script to setup infisical: Setup secret to let those file get image.
+Step 4: Script to setup offline pipeline:
+- Build image, push to image registry.
+- Host Airflow: Assume it will automatically get the dag already.
+- Host Minio, datamart, and Spark.
+Step 5: Script to setup online pipeline:
+- Host Kafka, debezium, and kafka connect.
+- Host Flink.
+- Host data source.
+Step 6: Host end-user service.
+- Host trino
+- Usecase 1: Host superset.
+- Usecase 2: Host Online feature api + online feature store.
+Step 7: Host monotiring service
+Step 8: Host logging service.
+Step 9: Host CI/CD services.
+
+ -->
+
+<!-- We can't assume, write how to setup a k3d cluster, list its version here -->
+Run commands from the repository root. The local deployment assumes an existing k3d cluster named `data-platform-cluster`, a `local-path` StorageClass, and host port `8080` routed to the shared NGINX controller. Use `kubectl` and Helm for Kubernetes releases and Docker Compose for the host dependencies. Keep credentials in local env files or Kubernetes Secrets.
+
+```bash
+scripts/start-k3d-cluster.sh
+kubectl get nodes
+kubectl get storageclass local-path
+```
+
+1. **Install monitoring and ingress.** Follow the [monitoring setup](#metrics-with-prometheus-and-grafana) first. NGINX, Trino, Superset, and the Jenkins metrics overlay use the Prometheus Operator's `ServiceMonitor` CRD. Then install the shared ingress controller.
+
+   ```bash
+   helm upgrade --install nginx-ingress helm/ingress-nginx -n default \
+     -f helm/ingress-nginx/values.yaml --wait --timeout 10m
+   kubectl get ingressclass nginx
+   kubectl get pods,svc -n nginx-ingress
+   ```
+
+2. **Configure Harbor and image pulls.** Set `HARBOR_REGISTRY` to the host's LAN address (currently `192.168.1.7:5000`) and `HARBOR_K3D_REGISTRY` to the k3d Docker network gateway (`172.18.0.1:5000`) in the ignored root `.env`; `.env.example` documents both. For shell commands that use Harbor, load the environment with `set -a; source .env; set +a`. Jenkins derives the registry URL and project path from `HARBOR_REGISTRY`; k3d workloads use `HARBOR_K3D_REGISTRY` to reach the HTTP registry through the configured containerd mirror. For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images.
+
+   When Harbor's LAN IP changes, update `HARBOR_REGISTRY` in `.env` and update the Jenkins namespace's `harbor-image-pull` Secret for the new address. Keep `HARBOR_K3D_REGISTRY` set to the gateway in the k3d registry mirror config. Load the environment and refresh the workload pull Secrets from the Jenkins namespace:
+
+   ```bash
+   set -a
+   source .env
+   set +a
+   HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
+   ```
+
+   Jenkins publishing and the Jenkins agent image use `HARBOR_REGISTRY`. The refresh script adds the `HARBOR_K3D_REGISTRY` key while preserving the existing registry entries in the Jenkins pull Secret.
+
+   The Harbor hostname in [src/harbor/harbor.yml](src/harbor/harbor.yml) is `harbor.localhost` so Harbor generates matching UI and API URLs. After changing it, regenerate Harbor's Compose configuration from `src/harbor/installer` with `bash ./prepare`, then start the Compose stack, install the `harbor-proxy` bridge (which forwards to the host Compose port `5000`), and apply the ingress:
+
+   ```bash
+   (cd src/harbor/installer && bash ./prepare)
+   docker compose --project-directory . -f local/docker-compose.harbor.yaml up -d
+   helm upgrade --install harbor-proxy helm/harbor-proxy \
+     -n image-registry --create-namespace --set service.nodePort=30501 --wait
+   kubectl apply -f helm/harbor/harbor-ingress.yaml
+   ```
+
+   The ingress rule uses `harbor.localhost` in namespace `image-registry` and the existing local ingress entry point on host port `8080`; open `http://harbor.localhost:8080`. The Harbor proxy chart's `harbor.host` must resolve to the Docker host gateway from the k3d network (the default is `172.18.0.1`). The proxy uses NodePort `30501` because `30500` is already allocated by the image pull proxy.
+3. **Install datamart PostgreSQL.** Create the `data-platform` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
+
+   ```bash
+   helm upgrade --install datamart helm/postgres -n data-platform \
+     -f helm/postgres/values-k3d.yaml --wait --timeout 10m
+   kubectl exec -i -n data-platform datamart-postgres-0 -- sh -lc \
+     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+     < helm/postgres/online_feature.sql
+   ```
+
+4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Hive Metastore in `data-platform` before Trino; Trino also requires MinIO, Cassandra, and the datamart to be reachable. Then deploy Superset.
+5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) to build, publish, and deploy images. Install the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
+6. **Enable feature serving.** Follow the optional [Feast k3d setup](#deploy-feast-on-k3d) once the datamart and Airflow are ready.
 
 Follow the [k3d setup guide](assets/docs/SETUP.md) to reproduce the platform
 from a fresh clone on a Linux Docker host. It records the reference versions
