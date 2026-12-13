@@ -4,6 +4,8 @@ metadata:
   name: coredns-custom
   namespace: kube-system
 data:
+  harbor.override: |
+    rewrite name exact harbor.code-repository.services.local harbor-proxy.image-registry.svc.cluster.local
   docker-hub.override: |
     forward docker.io 192.168.2.253 {
       force_tcp

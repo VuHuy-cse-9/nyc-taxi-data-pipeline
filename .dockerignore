@@ -1,4 +1,6 @@
 .git
+**/.env
+**/.env.*
 datasets
 assets/volumes
 src/offline_pipeline/orchestrator/logs

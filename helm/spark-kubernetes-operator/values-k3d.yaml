@@ -5,10 +5,10 @@ image:
 
 workloadResources:
   namespaces:
-    create: true
+    create: false
     overrideWatchedNamespaces: true
     data:
-      - spark
+      - computing-ns
 
 operatorDeployment:
   operatorPod:

@@ -2,15 +2,15 @@
 
 This directory contains CFK custom resources and ingress/topic manifests; it
 is a Helm deployment set, not a standalone chart. The CFK release is
-`confluent-operator` in namespace `confluent`, pinned at 0.2038.1 / CFK 3.4.0.
+`confluent-operator` in namespace `message-queue-ns`, pinned at 0.2038.1 / CFK 3.4.0.
 The platform resources deploy single-replica Confluent 7.9.2 services with
 local-path storage and replication factor one.
 
 ## Local service contract
 
 - Context: `k3d-data-platform-cluster`; IngressClass: `nginx`.
-- Kafka in-cluster bootstrap: `kafka.confluent.svc.cluster.local:9071`.
-- Schema Registry: `http://schemaregistry.confluent.svc.cluster.local:8081`.
+- Kafka in-cluster bootstrap: `kafka.message-queue-ns.svc.cluster.local:9071`.
+- Schema Registry: `http://schemaregistry.message-queue-ns.svc.cluster.local:8081`.
 - Control Center, Schema Registry, Kafka Connect, and Debezium UI use
   `*.localhost:8080` routes documented in `README.md`.
 - Raw topics include `raw.public.green_taxi`,
@@ -18,7 +18,7 @@ local-path storage and replication factor one.
 - The `connect` worker image is in Harbor and pulls with the
   `harbor-image-pull` Secret in `confluent`.
 - The online feature JDBC sink writes to
-  `datamart-postgres.data-platform.svc.cluster.local:5432`.
+  `datamart-postgres.storage-ns.svc.cluster.local:5432`.
 
 Install/update the operator first, then apply `platform.yaml`, wait for CFK
 reconciliation, and apply `topics.yaml`, `ingress.yaml`, and `debezium-ui.yaml`
@@ -27,9 +27,9 @@ in the order in `README.md`. Check context and IngressClass before applying:
 ```bash
 kubectl config current-context
 helm upgrade --install confluent-operator confluentinc/confluent-for-kubernetes \
-  --version 0.2038.1 -n confluent --create-namespace \
+  --version 0.2038.1 -n message-queue-ns --create-namespace \
   --set imagePullSecretRef='' --wait --timeout 10m
-kubectl get pods -n confluent
+kubectl get pods -n message-queue-ns
 ```
 
 Kafka's binary protocol uses ingress-nginx TCP stream proxying on port 30092;

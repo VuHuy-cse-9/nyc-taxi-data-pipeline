@@ -22,7 +22,7 @@ From the repository root:
 
 ```bash
 helm lint helm/redis
-helm template feast-redis helm/redis --namespace feature-store
+helm template feast-redis helm/redis --namespace feature-serving-ns
 ```
 
 When changing ports or labels, verify both Services select the StatefulSet pod

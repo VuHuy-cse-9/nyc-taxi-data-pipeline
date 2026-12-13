@@ -1,7 +1,7 @@
 # Cluster-specific Feast API configuration. Runtime database credentials are
 # supplied by the untracked feast-runtime-credentials Secret in this namespace.
 image:
-  repository: 192.168.2.21:5000/nyc-data-platform/development-feature-store
+  repository: harbor.code-repository.services.local:5000/nyc-data-platform/development-feature-store
   tag: dev
   pullPolicy: Always
 
@@ -14,13 +14,13 @@ env:
   FEAST_PROVIDER: local
   FEAST_REGISTRY_TYPE: sql
   FEAST_OFFLINE_STORE_TYPE: trino
-  FEAST_TRINO_HOST: trino.trino.svc.cluster.local
+  FEAST_TRINO_HOST: trino.computing-ns.svc.cluster.local
   FEAST_TRINO_PORT: "8080"
   FEAST_TRINO_CATALOG: silver
   FEAST_TRINO_USER: feast
   FEAST_TRINO_DATASET: default
   FEAST_ONLINE_STORE_TYPE: redis
-  FEAST_ONLINE_STORE: feast-redis.feature-store.svc.cluster.local:6379
+  FEAST_ONLINE_STORE: feast-redis.feature-serving-ns.svc.cluster.local:6379
   FEAST_KEY_TTL_SECONDS: "31536000"
 
 envFrom:

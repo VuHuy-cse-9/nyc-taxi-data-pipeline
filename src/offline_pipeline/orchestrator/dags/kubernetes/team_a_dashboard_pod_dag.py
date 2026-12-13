@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
+import requests
 from airflow import DAG
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
-from airflow.providers.standard.sensors.external_task import ExternalTaskSensor
+from airflow.sdk import BaseSensorOperator, Connection
 from kubernetes.client import models as k8s
 
 
@@ -12,8 +14,67 @@ MINIO_RUNTIME_SECRET = "airflow-minio-credentials"
 DATAMART_RUNTIME_SECRET = "airflow-datamart-credentials"
 
 
-def same_calendar_date(logical_date, **_context):
-    return logical_date.replace(hour=0, minute=0, second=0, microsecond=0)
+class MonthlyValidationSensor(BaseSensorOperator):
+    """Wait for any successful validation of the dashboard's data month."""
+
+    def __init__(self, *, external_dag_id, external_task_id, **kwargs):
+        super().__init__(**kwargs)
+        self.external_dag_id = external_dag_id
+        self.external_task_id = external_task_id
+
+    def poke(self, context):
+        interval_start = context["data_interval_start"]
+        target_month = interval_start.year, interval_start.month
+        connection = Connection.get("dashboard_airflow_api")
+        base_url = connection.host.rstrip("/")
+        runs_url = f"{base_url}/api/v2/dags/{quote(self.external_dag_id, safe='')}/dagRuns"
+        validation_task = quote(self.external_task_id, safe="")
+
+        with requests.Session() as session:
+            token = session.post(
+                f"{base_url}/auth/token",
+                json={"username": connection.login, "password": connection.password},
+                timeout=15,
+            )
+            token.raise_for_status()
+            session.headers["Authorization"] = f"Bearer {token.json()['access_token']}"
+
+            params = {"limit": 100, "offset": 0, "order_by": "-id"}
+            while True:
+                # The API returns data_interval_start but cannot filter by it.
+                response = session.get(runs_url, params=params, timeout=15)
+                response.raise_for_status()
+                page = response.json()
+                runs = page["dag_runs"]
+                for run in runs:
+                    if not run["data_interval_start"]:
+                        continue
+                    source_start = datetime.fromisoformat(
+                        run["data_interval_start"].replace("Z", "+00:00")
+                    )
+                    if (source_start.year, source_start.month) != target_month:
+                        continue
+
+                    run_id = quote(run["dag_run_id"], safe="")
+                    task = session.get(
+                        f"{runs_url}/{run_id}/taskInstances/{validation_task}",
+                        timeout=15,
+                    )
+                    if task.status_code == 404:
+                        continue
+                    task.raise_for_status()
+                    if task.json()["state"] == "success":
+                        self.log.info("Found successful validation in %s", run["dag_run_id"])
+                        return True
+
+                params["offset"] += len(runs)
+                if not runs or params["offset"] >= page["total_entries"]:
+                    self.log.info(
+                        "Waiting for %s validation for %s",
+                        self.external_dag_id,
+                        interval_start.strftime("%Y-%m"),
+                    )
+                    return False
 
 
 def build_partition_env():
@@ -28,7 +89,7 @@ def make_batch_pod(task_id, name, module, env_vars, env_from=None):
     return KubernetesPodOperator(
         task_id=task_id,
         name=name,
-        namespace="airflow",
+        namespace="orchestrator-ns",
         image=IMAGE,
         cmds=["uv", "run", "-m"],
         arguments=[module],
@@ -63,14 +124,10 @@ with DAG(
     source_sensors = []
     for taxi_type in ("green", "yellow", "fhvhv"):
         source_sensors.append(
-            ExternalTaskSensor(
+            MonthlyValidationSensor(
                 task_id=f"wait_for_{taxi_type}_silver",
                 external_dag_id=f"{taxi_type}_taxi_k8s_dag",
                 external_task_id=f"run_validate_{taxi_type}_taxi_job",
-                execution_date_fn=same_calendar_date,
-                allowed_states=["success"],
-                failed_states=["failed", "skipped", "upstream_failed"],
-                check_existence=True,
                 mode="reschedule",
                 poke_interval=60,
                 timeout=timedelta(hours=48).total_seconds(),

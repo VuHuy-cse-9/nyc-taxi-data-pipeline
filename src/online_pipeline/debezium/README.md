@@ -14,7 +14,7 @@ The Compose source database uses the same `DATASOURCE1_*` credentials as the CDC
 
 ## Source connector startup and recovery
 
-The source databases run in Docker Compose, while the PostgreSQL and MongoDB Debezium connectors run in the Kubernetes Connect worker in the `debezium-ns` namespace. The Compose service `debezium_source_connectors` only submits connector configurations through the `debezium-connect.localhost` ingress; it exits after submission. An exit status of `0` from that one-shot service does not mean the connector tasks connected successfully.
+The source databases run in Docker Compose, while the PostgreSQL and MongoDB Debezium connectors run in the Kubernetes Connect worker in the `message-queue-ns` namespace. The Compose service `debezium_source_connectors` only submits connector configurations through the `debezium-connect.localhost` ingress; it exits after submission. An exit status of `0` from that one-shot service does not mean the connector tasks connected successfully.
 
 The Compose startup dependencies wait for the PostgreSQL health check and MongoDB replica-set initialization. They do not verify that the published source ports are reachable from the Kubernetes Connect pod. In the observed failure, both connector tasks were `FAILED` with `Connection refused` to the configured host (`K8S_SOURCE_DB_HOST`) on PostgreSQL port `10001` and MongoDB port `27017`. The connector resources still reported `RUNNING`, so check task states as well as connector states. Once the source containers were healthy and those host ports were reachable from the cluster, restarting the failed tasks restored both to `RUNNING` and records appeared in Kafka.
 

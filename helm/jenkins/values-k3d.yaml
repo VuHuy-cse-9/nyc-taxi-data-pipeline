@@ -42,7 +42,7 @@ agent:
   instanceCap: 4
   alwaysPullImage: false
   image:
-    registry: 192.168.2.21:5000
+    registry: harbor.code-repository.services.local:5000
     repository: nyc-data-platform/jenkins-k8s-agent
     tag: "2.590-helm"
   imagePullSecretName: harbor-image-pull
@@ -65,7 +65,7 @@ agent:
         repository: docker
         tag: 28.1.1-dind
       command: dockerd-entrypoint.sh
-      args: --tls=false --insecure-registry=192.168.2.21:5000
+      args: --tls=false --insecure-registry=harbor.code-repository.services.local:5000
       privileged: true
       resources:
         requests:

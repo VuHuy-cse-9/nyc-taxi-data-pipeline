@@ -1,0 +1,7 @@
+# Use with values-k3d.yaml when the Harbor image is built for PostgreSQL.
+env:
+  FEAST_OFFLINE_STORE_TYPE: postgres
+  DATAMART_ENDPOINT: datamart-postgres.storage-ns.svc.cluster.local
+  DATAMART_PORT: "5432"
+  DATAMART_SCHEMA: public
+  DATAMART_SSLMODE: disable

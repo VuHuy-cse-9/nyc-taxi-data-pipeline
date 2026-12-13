@@ -20,14 +20,14 @@ def run(command, *, input_text=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--source-namespace", default="data-platform")
+    parser.add_argument("--source-namespace", default="storage-ns")
     parser.add_argument("--source-secret", default="datamart-postgres-auth")
     parser.add_argument(
-        "--target-namespaces", nargs="+", default=["feature-store", "airflow"]
+        "--target-namespaces", nargs="+", default=["feature-serving-ns", "orchestrator-ns"]
     )
     parser.add_argument(
         "--postgres-host",
-        default="datamart-postgres.data-platform.svc.cluster.local",
+        default="datamart-postgres.storage-ns.svc.cluster.local",
     )
     args = parser.parse_args()
 

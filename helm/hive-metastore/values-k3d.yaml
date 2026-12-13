@@ -11,10 +11,10 @@ postgres:
       memory: 1Gi
 
 metastore:
-  image: 172.18.0.1:5000/nyc-data-platform/hive-metastore:3.1.3-e.15
+  image: harbor.code-repository.services.local:5000/nyc-data-platform/hive-metastore:3.1.3-e.15
   replicas: 1
   warehouseDir: s3://data-warehouse/
-  s3Endpoint: http://minio.storage-lakehouse.svc.cluster.local:9000
+  s3Endpoint: http://minio.storage-ns.svc.cluster.local:9000
   minioPathStyleAccess: "true"
   resources:
     requests:

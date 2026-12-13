@@ -2,11 +2,11 @@ apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalStaticSecret
 metadata:
   name: minio-endpoint
-  namespace: trino
+  namespace: computing-ns
 spec:
   infisicalAuthRef:
     name: datamart
-    namespace: trino
+    namespace: computing-ns
   sources:
     - projectSlug: data-platform-storage-vs-z0
       environmentSlug: dev
@@ -15,11 +15,11 @@ spec:
     refreshInterval: 1m
   targets:
     - name: trino-minio-endpoint
-      namespace: trino
+      namespace: computing-ns
       kind: Secret
       creationPolicy: Owner
       secretType: Opaque
       template:
         engineVersion: v1
         data:
-          MINIO_ENDPOINT: '{{ .minio_endpoint.Value }}'
+          MINIO_ENDPOINT: minio.storage-ns.svc.cluster.local:9000

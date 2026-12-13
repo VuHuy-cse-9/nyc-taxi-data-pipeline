@@ -2,7 +2,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: Zookeeper
 metadata:
   name: zookeeper
-  namespace: confluent
+  namespace: message-queue-ns
   annotations:
     platform.confluent.io/use-log4j1: "true"
 spec:
@@ -31,7 +31,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: Kafka
 metadata:
   name: kafka
-  namespace: confluent
+  namespace: message-queue-ns
   annotations:
     platform.confluent.io/use-log4j1: "true"
 spec:
@@ -44,7 +44,7 @@ spec:
     name: local-path
   dependencies:
     zookeeper:
-      endpoint: zookeeper.confluent.svc.cluster.local:2181
+      endpoint: zookeeper.message-queue-ns.svc.cluster.local:2181
   metricReporter:
     enabled: true
   listeners:
@@ -79,7 +79,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: Connect
 metadata:
   name: debezium
-  namespace: confluent
+  namespace: message-queue-ns
   annotations:
     platform.confluent.io/use-log4j1: "true"
 spec:
@@ -90,9 +90,9 @@ spec:
     init: confluentinc/confluent-init-container:3.4.0
   dependencies:
     kafka:
-      bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071
+      bootstrapEndpoint: kafka.message-queue-ns.svc.cluster.local:9071
     schemaRegistry:
-      url: http://schemaregistry.confluent.svc.cluster.local:8081
+      url: http://schemaregistry.message-queue-ns.svc.cluster.local:8081
   configOverrides:
     jvm:
       - -Xms512M
@@ -107,8 +107,8 @@ spec:
       - status.storage.replication.factor=1
       - key.converter=io.confluent.connect.avro.AvroConverter
       - value.converter=io.confluent.connect.avro.AvroConverter
-      - key.converter.schema.registry.url=http://schemaregistry.confluent.svc.cluster.local:8081
-      - value.converter.schema.registry.url=http://schemaregistry.confluent.svc.cluster.local:8081
+      - key.converter.schema.registry.url=http://schemaregistry.message-queue-ns.svc.cluster.local:8081
+      - value.converter.schema.registry.url=http://schemaregistry.message-queue-ns.svc.cluster.local:8081
       - topic.creation.enable=true
       - plugin.path=/kafka/connect/plugins
   podTemplate:
@@ -124,7 +124,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: SchemaRegistry
 metadata:
   name: schemaregistry
-  namespace: confluent
+  namespace: message-queue-ns
   annotations:
     platform.confluent.io/use-log4j1: "true"
 spec:
@@ -134,7 +134,7 @@ spec:
     init: confluentinc/confluent-init-container:3.4.0
   dependencies:
     kafka:
-      bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071
+      bootstrapEndpoint: kafka.message-queue-ns.svc.cluster.local:9071
   podTemplate:
     resources:
       requests:
@@ -152,7 +152,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: Connect
 metadata:
   name: connect
-  namespace: confluent
+  namespace: message-queue-ns
   labels:
     app.kubernetes.io/component: online-feature-connect
   annotations:
@@ -160,16 +160,16 @@ metadata:
 spec:
   replicas: 1
   image:
-    application: 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
+    application: harbor.code-repository.services.local:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
     init: confluentinc/confluent-init-container:3.4.0
     pullPolicy: IfNotPresent
     pullSecretRef:
       - harbor-image-pull
   dependencies:
     kafka:
-      bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071
+      bootstrapEndpoint: kafka.message-queue-ns.svc.cluster.local:9071
     schemaRegistry:
-      url: http://schemaregistry.confluent.svc.cluster.local:8081
+      url: http://schemaregistry.message-queue-ns.svc.cluster.local:8081
   configOverrides:
     jvm:
       - -Xms512M
@@ -229,7 +229,7 @@ apiVersion: platform.confluent.io/v1beta1
 kind: ControlCenter
 metadata:
   name: controlcenter
-  namespace: confluent
+  namespace: message-queue-ns
   annotations:
     platform.confluent.io/use-log4j1: "true"
 spec:
@@ -242,12 +242,12 @@ spec:
     name: local-path
   dependencies:
     kafka:
-      bootstrapEndpoint: kafka.confluent.svc.cluster.local:9071
+      bootstrapEndpoint: kafka.message-queue-ns.svc.cluster.local:9071
     schemaRegistry:
-      url: http://schemaregistry.confluent.svc.cluster.local:8081
+      url: http://schemaregistry.message-queue-ns.svc.cluster.local:8081
     connect:
       - name: connect
-        url: http://connect.confluent.svc.cluster.local:8083
+        url: http://connect.message-queue-ns.svc.cluster.local:8083
   configOverrides:
     jvm:
       - -Xms512M

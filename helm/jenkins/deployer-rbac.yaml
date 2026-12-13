@@ -44,7 +44,7 @@ rules:
   - apiGroups: ["monitoring.coreos.com"]
     resources: ["servicemonitors", "prometheusrules", "podmonitors"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  # The Flink application chart deploys these custom resources in namespace flink.
+  # The Flink application chart deploys these custom resources in namespace computing-ns.
   - apiGroups: ["flink.apache.org"]
     resources:
       - flinkbluegreendeployments
@@ -72,7 +72,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-application-deployer
-  namespace: airflow
+  namespace: orchestrator-ns
 subjects:
   - kind: ServiceAccount
     name: jenkins-deployer
@@ -83,12 +83,12 @@ roleRef:
   name: jenkins-application-deployer
 ---
 # The DAG-sync pipeline launches a dedicated Jenkins agent directly in the
-# airflow namespace so that the agent can mount the airflow-dags PVC.
+# orchestrator-ns namespace so that the agent can mount the airflow-dags PVC.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: airflow-dag-sync-agent
-  namespace: airflow
+  namespace: orchestrator-ns
 automountServiceAccountToken: false
 ---
 # Allow only the Jenkins controller to create and manage its short-lived DAG
@@ -97,7 +97,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: jenkins-dag-sync-agent-scheduler
-  namespace: airflow
+  namespace: orchestrator-ns
 rules:
   - apiGroups: [""]
     resources: ["pods", "pods/exec", "pods/log", "persistentvolumeclaims", "events"]
@@ -110,7 +110,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-dag-sync-agent-scheduler
-  namespace: airflow
+  namespace: orchestrator-ns
 subjects:
   - kind: ServiceAccount
     name: jenkins
@@ -124,7 +124,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-application-deployer
-  namespace: confluent
+  namespace: message-queue-ns
 subjects:
   - kind: ServiceAccount
     name: jenkins-deployer
@@ -138,7 +138,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-application-deployer
-  namespace: debezium-ns
+  namespace: storage-ns
 subjects:
   - kind: ServiceAccount
     name: jenkins-deployer
@@ -152,7 +152,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-application-deployer
-  namespace: data-platform
+  namespace: computing-ns
 subjects:
   - kind: ServiceAccount
     name: jenkins-deployer
@@ -166,7 +166,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-application-deployer
-  namespace: flink
+  namespace: feature-serving-ns
 subjects:
   - kind: ServiceAccount
     name: jenkins-deployer
@@ -180,35 +180,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-application-deployer
-  namespace: feature-store
-subjects:
-  - kind: ServiceAccount
-    name: jenkins-deployer
-    namespace: jenkins
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: jenkins-application-deployer
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: jenkins-application-deployer
-  namespace: superset
-subjects:
-  - kind: ServiceAccount
-    name: jenkins-deployer
-    namespace: jenkins
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: jenkins-application-deployer
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: jenkins-application-deployer
-  namespace: trino
+  namespace: dashboard-ns
 subjects:
   - kind: ServiceAccount
     name: jenkins-deployer

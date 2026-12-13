@@ -15,8 +15,8 @@ variants launch batch work in the Harbor batch-processor image with
 - k3d's `local-path` StorageClass and the `nginx` IngressClass are available.
 - The `airflow-dags` PVC is created by the Helm chart and mounted at
   `/opt/airflow/dags`. Jenkins DAG-sync agents mount the same PVC in the
-  `airflow` namespace; see [`DAG_SYNC.md`](../../DAG_SYNC.md).
-- Create a registry pull secret named `harbor-image-pull` in the `airflow`
+  `orchestrator-ns` namespace; see [`DAG_SYNC.md`](../../DAG_SYNC.md).
+- Create a registry pull secret named `harbor-image-pull` in the `orchestrator-ns`
   namespace, keyed to `HARBOR_K3D_REGISTRY` in the root `.env`. This is the
   k3d Docker network gateway address from `helm/harbor-proxy/registries-k3d.yaml`,
   which routes pulls to the host's HTTP Harbor registry. The same secret is
@@ -28,34 +28,42 @@ variants launch batch work in the Harbor batch-processor image with
   `BATCH_PROCESSOR_IMAGE` (for example
   `${HARBOR_K3D_REGISTRY}/nyc-data-platform/offline-batch-processor:1.42`),
   `SPARK_REMOTE` and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
-  `sc://spark-connect.spark.svc.cluster.local:15002` for the Spark Connect
+  `sc://spark-connect.computing-ns.svc.cluster.local:15002` for the Spark Connect
   Service in Kubernetes.
+- Configure an Airflow connection named `dashboard_airflow_api` for the
+  Kubernetes dashboard sensors. Use connection type HTTP and set Host to
+  `http://airflow-api-server.orchestrator-ns.svc.cluster.local:8080` (including
+  the scheme and port). Set Login and Password to a dedicated FAB user's
+  credentials. Give its role read access to `DAG Runs`, `Task Instances`, and
+  the three DAG resources `DAG:green_taxi_k8s_dag`,
+  `DAG:yellow_taxi_k8s_dag`, and `DAG:fhvhv_taxi_k8s_dag`. Store the
+  password in the Airflow connection or a configured secrets backend.
 - Sync MinIO credentials before publishing the Kubernetes taxi DAGs and the
   Team A dashboard DAG. Give a dedicated Airflow Universal Auth identity read
-  access to `minio_access_key`, `minio_secret_key`, and `minio_endpoint` in
+  access to `minio_access_key` and `minio_secret_key` in
   `data-platform-storage-vs-z0`,
   environment `dev`, path `/`. Use that identity's Universal Auth Client ID
   and a client secret with no use limit. With the Infisical operator watching
-  `airflow`, run from the repository root:
+  `orchestrator-ns`, run from the repository root:
 
   ```bash
   ./helm/infisical/airflow/configure-auth.sh
-  kubectl -n airflow wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+  kubectl -n orchestrator-ns wait --for=condition=secrets.infisical.com/LastReconcileStatus \
     infisicalstaticsecret/minio-credentials --timeout=120s
   ```
 
   The operator populates `airflow-minio-credentials`. The taxi batch pods
   and dashboard aggregation pod read the credentials and endpoint at startup.
-  Store the endpoint as a bare host and port. Publish the updated DAGs
+  The target Secret includes the in-cluster MinIO host and port. Publish the updated DAGs
   through Jenkins after the sync succeeds. The Compose DAGs keep their own
   configuration.
-- Give Airflow's Infisical identity read access to the five
-  `postgres_golden_*` keys in the same project. The helper also syncs
+- Give Airflow's Infisical identity read access to the PostgreSQL database,
+  port, username, and password keys in the same project. The helper also syncs
   `airflow-datamart-credentials`. Before publishing the Feast and dashboard
   DAGs, confirm the datamart sync succeeded:
 
   ```bash
-  kubectl -n airflow wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+  kubectl -n orchestrator-ns wait --for=condition=secrets.infisical.com/LastReconcileStatus \
     infisicalstaticsecret/datamart-credentials --timeout=120s
   ```
 
@@ -66,7 +74,7 @@ variants launch batch work in the Harbor batch-processor image with
 The Compose DAGs use `DockerOperator` and remain in the original DAG directory.
 The k3d deployment loads pod-based variants from the DAG PVC. Jenkins checks
 out and validates code, then publishes it through a build agent in the
-`airflow` namespace. Airflow discovers updates without an image rollout or
+`orchestrator-ns` namespace. Airflow discovers updates without an image rollout or
 ConfigMap refresh.
 
 Spark runs in Kubernetes through the chart and manifests in
@@ -74,11 +82,11 @@ Spark runs in Kubernetes through the chart and manifests in
 `helm/minio/README.md`, then install the operator and apply the Spark resources
 using that guide. Infisical syncs Spark's MinIO credentials to its namespace.
 
-Airflow task pods connect to `spark-connect.spark.svc.cluster.local:15002`.
-Spark uses `hive-metastore.data-platform.svc.cluster.local:9083` and
-`datamart-postgres.data-platform.svc.cluster.local:5432`; Kubernetes Service
+Airflow task pods connect to `spark-connect.computing-ns.svc.cluster.local:15002`.
+Spark uses `hive-metastore.computing-ns.svc.cluster.local:9083` and
+`datamart-postgres.storage-ns.svc.cluster.local:5432`; Kubernetes Service
 DNS names are available to Spark pods directly. For workstation access, run
-`kubectl -n spark port-forward service/spark-connect 15002:15002` and connect to
+`kubectl -n computing-ns port-forward service/spark-connect 15002:15002` and connect to
 `sc://localhost:15002`.
 
 ## Install
@@ -96,21 +104,23 @@ helm pull apache-airflow/airflow --version 1.19.0 --untar --untardir helm
 The chart's PostgreSQL subchart is enabled for a first k3d deployment. Airflow
 and PostgreSQL read their credentials and encryption keys from the
 `airflow-runtime-secrets` Kubernetes Secret. Keep it out of Git and manage it
-through your approved secret-management process. A production setup should use
+through your approved secret-management process. For the bundled database, use
+`airflow-postgresql.orchestrator-ns.svc.cluster.local` as the host in the metadata
+connection URL. A production setup should use
 an externally managed PostgreSQL. The chart's built-in PostgreSQL is not a
 production HA database.
 
-Install/update into the `airflow` namespace with:
+Install/update into the `orchestrator-ns` namespace with:
 
 ```bash
 set -a
 source .env
 set +a
-kubectl -n airflow create configmap airflow-registry-config \
+kubectl -n orchestrator-ns create configmap airflow-registry-config \
   --from-literal="HARBOR_REGISTRY=${HARBOR_K3D_REGISTRY}" \
   --dry-run=client -o yaml | kubectl apply -f -
 helm upgrade --install airflow ./helm/airflow \
-  --namespace airflow --create-namespace \
+  --namespace orchestrator-ns --create-namespace \
   --values ./helm/airflow/values-k3d.yaml
 ```
 
@@ -125,8 +135,8 @@ of this repository):
 set -a
 source .env
 set +a
-kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n airflow create secret docker-registry harbor-image-pull \
+kubectl create namespace orchestrator-ns --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n orchestrator-ns create secret docker-registry harbor-image-pull \
   --docker-server="${HARBOR_K3D_REGISTRY}" \
   --docker-username=YOUR_HARBOR_USERNAME \
   --docker-password=YOUR_HARBOR_PASSWORD

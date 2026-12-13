@@ -54,90 +54,14 @@ The demo uses public NYC Taxi and Limousine Commission (TLC) trip records for mo
 <!-- The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB. -->
 
 ## Kubernetes setup
-<!-- 
-Overview: Main idea of this setup include
-Prerequisite: K3d version, kubectl version, how much resource does this k3d current consume.
-Step 1: Setup k3d cluster, provide script to setup.
-Step 2: Script to setup nginx ingress.
-Step 3: Script to setup infisical: Setup secret to let those file get image.
-Step 4: Script to setup offline pipeline:
-- Build image, push to image registry.
-- Host Airflow: Assume it will automatically get the dag already.
-- Host Minio, datamart, and Spark.
-Step 5: Script to setup online pipeline:
-- Host Kafka, debezium, and kafka connect.
-- Host Flink.
-- Host data source.
-Step 6: Host end-user service.
-- Host trino
-- Usecase 1: Host superset.
-- Usecase 2: Host Online feature api + online feature store.
-Step 7: Host monotiring service
-Step 8: Host logging service.
-Step 9: Host CI/CD services.
 
- -->
+The local deployment runs on a single-node k3d cluster on a Linux Docker host. Kubernetes runs the pipelines and platform services. Docker Compose runs Harbor and the simulated source systems.
 
-<!-- We can't assume, write how to setup a k3d cluster, list its version here -->
-Run commands from the repository root. The local deployment assumes an existing k3d cluster named `data-platform-cluster`, a `local-path` StorageClass, and host port `8080` routed to the shared NGINX controller. Use `kubectl` and Helm for Kubernetes releases and Docker Compose for the host dependencies. Keep credentials in local env files or Kubernetes Secrets.
+Start with the [Kubernetes setup guide](assets/docs/SETUP.md) for tool versions, resource estimates, and step-by-step commands. The deployment follows this order.
 
-```bash
-scripts/start-k3d-cluster.sh
-kubectl get nodes
-kubectl get storageclass local-path
-```
-
-1. **Install monitoring and ingress.** Follow the [monitoring setup](#metrics-with-prometheus-and-grafana) first. NGINX, Trino, Superset, and the Jenkins metrics overlay use the Prometheus Operator's `ServiceMonitor` CRD. Then install the shared ingress controller.
-
-   ```bash
-   helm upgrade --install nginx-ingress helm/ingress-nginx -n default \
-     -f helm/ingress-nginx/values.yaml --wait --timeout 10m
-   kubectl get ingressclass nginx
-   kubectl get pods,svc -n nginx-ingress
-   ```
-
-2. **Configure Harbor and image pulls.** Set `HARBOR_REGISTRY` to the host's LAN address (currently `192.168.1.7:5000`) and `HARBOR_K3D_REGISTRY` to the k3d Docker network gateway (`172.18.0.1:5000`) in the ignored root `.env`; `.env.example` documents both. For shell commands that use Harbor, load the environment with `set -a; source .env; set +a`. Jenkins derives the registry URL and project path from `HARBOR_REGISTRY`; k3d workloads use `HARBOR_K3D_REGISTRY` to reach the HTTP registry through the configured containerd mirror. For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images.
-
-   When Harbor's LAN IP changes, update `HARBOR_REGISTRY` in `.env` and update the Jenkins namespace's `harbor-image-pull` Secret for the new address. Keep `HARBOR_K3D_REGISTRY` set to the gateway in the k3d registry mirror config. Load the environment and refresh the workload pull Secrets from the Jenkins namespace:
-
-   ```bash
-   set -a
-   source .env
-   set +a
-   HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
-   ```
-
-   Jenkins publishing and the Jenkins agent image use `HARBOR_REGISTRY`. The refresh script adds the `HARBOR_K3D_REGISTRY` key while preserving the existing registry entries in the Jenkins pull Secret.
-
-   The Harbor hostname in [src/harbor/harbor.yml](src/harbor/harbor.yml) is `harbor.localhost` so Harbor generates matching UI and API URLs. After changing it, regenerate Harbor's Compose configuration from `src/harbor/installer` with `bash ./prepare`, then start the Compose stack, install the `harbor-proxy` bridge (which forwards to the host Compose port `5000`), and apply the ingress:
-
-   ```bash
-   (cd src/harbor/installer && bash ./prepare)
-   docker compose --project-directory . -f local/docker-compose.harbor.yaml up -d
-   helm upgrade --install harbor-proxy helm/harbor-proxy \
-     -n image-registry --create-namespace --set service.nodePort=30501 --wait
-   kubectl apply -f helm/harbor/harbor-ingress.yaml
-   ```
-
-   The ingress rule uses `harbor.localhost` in namespace `image-registry` and the existing local ingress entry point on host port `8080`; open `http://harbor.localhost:8080`. The Harbor proxy chart's `harbor.host` must resolve to the Docker host gateway from the k3d network (the default is `172.18.0.1`). The proxy uses NodePort `30501` because `30500` is already allocated by the image pull proxy.
-3. **Install datamart PostgreSQL.** Create the `data-platform` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
-
-   ```bash
-   helm upgrade --install datamart helm/postgres -n data-platform \
-     -f helm/postgres/values-k3d.yaml --wait --timeout 10m
-   kubectl exec -i -n data-platform datamart-postgres-0 -- sh -lc \
-     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-     < helm/postgres/online_feature.sql
-   ```
-
-4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Hive Metastore in `data-platform` before Trino; Trino also requires MinIO, Cassandra, and the datamart to be reachable. Then deploy Superset.
-5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) to build, publish, and deploy images. Install the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
-6. **Enable feature serving.** Follow the optional [Feast k3d setup](#deploy-feast-on-k3d) once the datamart and Airflow are ready.
-
-```bash
-helm list -A
-kubectl get ingress -A
-```
+1. Create the k3d cluster, install NGINX Ingress, connect Harbor, and configure Infisical to sync image-pull credentials. [Cluster and platform setup](assets/docs/SETUP.md#1-create-the-k3d-cluster)
+2. Build and push the pipeline images to Harbor, deploy the offline and online workloads, and verify batch and streaming output. [Pipeline setup](assets/docs/PIPELINES.md)
+3. Deploy Trino, Superset, and Feast, then add monitoring, logging, and Jenkins CI/CD. [Analytics and operations setup](assets/docs/SERVICES.md)
 
 ## Offline pipeline
 
@@ -181,70 +105,13 @@ The Apache Spark Kubernetes Operator manages a standalone master, one worker, an
 
 [Editable draw.io diagram](assets/readme-diagrams/spark-cluster.drawio)
 
-The Spark Master UI lists workers and applications. Open it locally with `kubectl -n spark port-forward service/spark-cluster-master-svc 18081:8080`, then visit [http://localhost:18081](http://localhost:18081). The example below shows one registered worker.
+The Spark Master UI lists workers and applications. Open it locally with `kubectl -n computing-ns port-forward service/spark-cluster-master-svc 18081:8080`, then visit [http://localhost:18081](http://localhost:18081). The example below shows one registered worker.
 
 ![Spark Master UI showing one active worker and the running and completed application tables](assets/section3/image3.png)
 
 ### Deploy the offline pipeline
 
-1. Populate the repository-root `.env` with the MinIO and datamart settings. Install MinIO in Kubernetes using the [MinIO Helm guide](helm/minio/README.md), then deploy the Spark Operator and its Spark cluster and Connect resources.
-
-   ```bash
-   kubectl create namespace storage-lakehouse --dry-run=client -o yaml | kubectl apply -f -
-   kubectl -n storage-lakehouse create secret generic minio-root-credentials \
-     --from-literal=rootUser="$MINIO_ACCESS_KEY" \
-     --from-literal=rootPassword="$MINIO_SECRET_KEY" \
-     --dry-run=client -o yaml | kubectl apply -f -
-   helm upgrade --install minio minio/minio --version 5.4.0 \
-     --namespace storage-lakehouse --create-namespace \
-     --values helm/minio/values-k3d.yaml --wait --timeout 10m
-   kubectl create namespace data-platform --dry-run=client -o yaml | kubectl apply -f -
-   ./helm/hive-metastore/create-secrets.sh data-platform
-   helm upgrade --install hive-metastore helm/hive-metastore \
-     --namespace data-platform --values helm/hive-metastore/values-k3d.yaml \
-     --wait --timeout 10m
-   kubectl apply -f helm/postgres/datamart-postgres-secret.yaml
-   helm upgrade --install datamart helm/postgres \
-     --namespace data-platform --values helm/postgres/values-k3d.yaml --wait
-   docker build -f src/offline_pipeline/batch_engine/spark/Dockerfile \
-     -t localhost:5000/nyc-data-platform/offline-spark:1.9 .
-   k3d image import localhost:5000/nyc-data-platform/offline-spark:1.9 \
-     --cluster data-platform-cluster
-   helm upgrade --install spark-operator helm/spark-kubernetes-operator \
-     --namespace spark --create-namespace \
-     --values helm/spark-kubernetes-operator/values-k3d.yaml --wait --timeout 5m
-   ```
-
-   Follow the [Infisical setup for Spark](helm/infisical/spark/README.md) and wait for
-   `minio-credentials` to report `SYNCED=True`. Then apply the Spark workloads.
-
-   ```bash
-   kubectl apply -f helm/spark-kubernetes-operator/spark-cluster.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-connect.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-connect-service.yaml
-   kubectl apply -f helm/spark-kubernetes-operator/spark-metrics-network-policy.yaml
-   ```
-
-   The MinIO chart creates `data-lake` and `data-warehouse`. Rebuild and import the Spark image if you use a different version from the manifest.
-
-2. Prepare Airflow's registry pull Secret and credentials using the [Airflow k3d guide](helm/airflow/README-k3d.md). The existing `values-k3d.yaml` configures the DAG PVC; apply it to install or update Airflow. Keep real credentials out of tracked files.
-
-   ```bash
-   set -a
-   source .env
-   set +a
-   kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
-   kubectl -n airflow create configmap airflow-registry-config \
-     --from-literal="HARBOR_REGISTRY=${HARBOR_K3D_REGISTRY}" \
-     --dry-run=client -o yaml | kubectl apply -f -
-   helm upgrade --install airflow helm/airflow -n airflow \
-     -f helm/airflow/values-k3d.yaml --wait --timeout 15m
-   kubectl get pods,ingress,pvc -n airflow
-   ```
-
-   Use the Jenkins DAG-sync flow in [DAG_SYNC.md](DAG_SYNC.md) to publish Kubernetes DAG changes to the PVC without an Airflow image rollout.
-
-3. In [Airflow](http://airflow.localhost:8080), set the variables listed in the k3d guide, including a versioned `BATCH_PROCESSOR_IMAGE` using `HARBOR_K3D_REGISTRY`, `SPARK_REMOTE=sc://spark-connect.spark.svc.cluster.local:15002`, and the MinIO and datamart settings. Spark and Airflow can reach the datamart through its Kubernetes Service. Trigger a monthly run and verify ingestion, preprocessing, and validation in the task logs. After the dashboard DAG finishes, check `public.team_a_monitoring_dashboard` in the datamart.
+Follow the [offline deployment guide](assets/docs/PIPELINES.md#4-deploy-the-offline-pipeline) to build and publish the images, deploy storage, Spark, and Airflow, and verify a batch run.
 
 ## Online pipeline
 
@@ -278,7 +145,7 @@ Three PyFlink applications parse, validate, and normalize CDC records. Each writ
 
 ### Flink clusters
 
-The Flink Kubernetes Operator manages four application clusters in the `flink` namespace, one per `FlinkDeployment`. Each cluster has its own JobManager, TaskManager pods, and REST service. The diagram shows what the operator deploys for each application. [Flink Helm settings](helm/flink-operator/values.yaml)
+The Flink Kubernetes Operator manages four application clusters in the `computing-ns` namespace, one per `FlinkDeployment`. Each cluster has its own JobManager, TaskManager pods, and REST service. The diagram shows what the operator deploys for each application. [Flink Helm settings](helm/flink-operator/values.yaml)
 
 [![The Flink Operator reconciles each FlinkDeployment into an application cluster with a REST service, JobManager, and TaskManager pods](assets/readme-diagrams/flink-clusters.png)](assets/readme-diagrams/flink-clusters.png)
 
@@ -290,26 +157,7 @@ The [Flink Web UI](http://flink.localhost:8080) routes to the `online-taxi-featu
 
 ### Deploy the online pipeline
 
-1. Install the CFK operator, then apply the Confluent resources and topics using the [Confluent deployment guide](helm/confluent/README.md). Prepare the custom Kafka Connect image with the JDBC plugin and its pull Secret before applying the Connect resource.
-2. Deploy the source Connect worker, ingress, and raw topics using the [Debezium deployment guide](helm/debezium/README.md). Fill in `.env` using [.env.example](.env.example), including `K8S_SOURCE_DB_HOST` so the Kubernetes worker can reach the host databases and the MongoDB replica-set address. Once both Connect workers are ready and the datamart table exists, start the generators and the connector registration services.
-
-   ```bash
-   docker compose --project-directory . -f local/docker-compose.source.yaml up -d --build
-   kubectl get pods -n debezium-ns
-   kubectl get kafkatopics -n confluent
-   curl -fsS http://debezium-connect.localhost:8080/connectors
-   curl -fsS http://kafka-connect.localhost:8080/connectors/online-feature-sink/status
-   ```
-
-3. Build and publish the Flink Kubernetes runtime image and configure the pull Secret as described in the [Flink Operator guide](helm/flink-operator/README.md). Install the chart and verify the four applications.
-
-   ```bash
-   helm upgrade --install taxi-streaming helm/flink-operator -n flink \
-     --create-namespace --wait --timeout 10m
-   kubectl get flinkdeployments,pods -n flink
-   ```
-
-Check the aggregate job in the Flink UI, verify topic activity in [Confluent Control Center](http://control-center.localhost:8080), and check that the datamart receives rows once the generators produce enough events to advance the windows.
+Follow the [online deployment guide](assets/docs/PIPELINES.md#5-deploy-the-online-pipeline) to publish the Connect and Flink images, deploy streaming services, and verify that source events reach the datamart.
 
 ## Analytics and feature serving
 
@@ -326,16 +174,16 @@ Airflow's monthly dashboard DAG writes the aggregates used by the dashboard. Sup
 Prepare Hive Metastore, Trino catalogs, Superset image, and required Secrets, then deploy in this order. [Hive Metastore k3d guide](helm/hive-metastore/README.md) · [Trino k3d guide](helm/trino/README.md) · [Superset k3d guide](helm/superset/README.md)
 
 ```bash
-./helm/hive-metastore/create-secrets.sh data-platform
+./helm/hive-metastore/create-secrets.sh computing-ns
 helm upgrade --install hive-metastore helm/hive-metastore \
-  -n data-platform -f helm/hive-metastore/values-k3d.yaml \
+  -n computing-ns -f helm/hive-metastore/values-k3d.yaml \
   --wait --timeout 10m
-helm upgrade --install trino helm/trino -n trino --create-namespace \
+helm upgrade --install trino helm/trino -n computing-ns --create-namespace \
   -f helm/trino/values-k3d.yaml --wait --timeout 15m
-helm upgrade --install superset helm/superset -n superset --create-namespace \
+helm upgrade --install superset helm/superset -n dashboard-ns --create-namespace \
   -f helm/superset/values-k3d.yaml --no-hooks --wait --timeout 15m
-kubectl exec -n trino deploy/trino-coordinator -- trino --execute 'SHOW CATALOGS'
-kubectl get pods,ingress -n superset
+kubectl exec -n computing-ns deploy/trino-coordinator -- trino --execute 'SHOW CATALOGS'
+kubectl get pods,ingress -n dashboard-ns
 ```
 
 Open [Superset](http://superset.localhost:8080) for the dashboard and SQL Lab, or use the [Trino UI](http://trino.localhost:8080) to inspect queries.
@@ -370,21 +218,21 @@ flowchart TD
 
 ### Deploy Feast on k3d
 
-Start with the datamart PostgreSQL service and the initialized `public.online_feature` table. Install persistent Redis in `feature-store` and create the Airflow namespace if needed. The sync script reads `datamart-postgres-auth` and creates `feast-runtime-credentials` in both namespaces.
+Start with the datamart PostgreSQL service and the initialized `public.online_feature` table. Install persistent Redis in `feature-serving-ns` and create the Airflow namespace if needed. The sync script reads `datamart-postgres-auth` and creates `feast-runtime-credentials` in both namespaces.
 
 ```bash
-helm upgrade --install feast-redis helm/redis -n feature-store \
+helm upgrade --install feast-redis helm/redis -n feature-serving-ns \
   --create-namespace --wait --timeout 5m
-kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace orchestrator-ns --dry-run=client -o yaml | kubectl apply -f -
 python3 helm/feast-api/scripts/sync-runtime-secret.py
 ```
 
 Create `harbor-image-pull` in both namespaces. Deploy the APIs through the [Jenkins Feast job](#kubernetes-deployments) or install them manually with the k3d profile. For a manual install, confirm the configured image exists in Harbor and override `image.repository` and `image.tag` if needed. The profile runs `feast apply` before installing or upgrading the APIs to register the feature definitions in PostgreSQL. [Redis chart](helm/redis/README.md) · [Feast API chart](helm/feast-api/README.md)
 
 ```bash
-helm upgrade --install feast-api helm/feast-api -n feature-store \
+helm upgrade --install feast-api helm/feast-api -n feature-serving-ns \
   -f helm/feast-api/values-k3d.yaml --wait --timeout 10m
-kubectl get pods,svc,ingress -n feature-store
+kubectl get pods,svc,ingress -n feature-serving-ns
 ```
 
 Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. The APIs and new materialization pods pull the shared Harbor `:dev` tag. If you configure a custom image for the APIs, use the same image in the Kubernetes materialization DAG and publish the DAG update through [DAG_SYNC.md](DAG_SYNC.md). To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
@@ -395,7 +243,7 @@ Enable `feast_materialization_dag` in Airflow and verify a successful run after 
 
 The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder supports single-branch jobs that default to `dev` and optional multibranch jobs that discover `main` and `dev` when the module's `Jenkinsfile` exists. Each job runs the checks in that file and publishes images to Harbor. Tags use the job's build number, such as `1.42` for a single-branch job or `1.42-dev` for a multibranch `dev` build.
 
-The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Python syntax, and publishes a versioned DAG folder to the Airflow PVC. Its build agent runs in the `airflow` namespace with that PVC mounted; the Jenkins controller has a narrowly scoped RoleBinding to create that agent. See [DAG sync](DAG_SYNC.md). The job targets `dev` and should be run after the Jenkinsfile is present on the remote branch.
+The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Python syntax, and publishes a versioned DAG folder to the Airflow PVC. Its build agent runs in the `orchestrator-ns` namespace with that PVC mounted; the Jenkins controller has a narrowly scoped RoleBinding to create that agent. See [DAG sync](DAG_SYNC.md). The job targets `dev` and should be run after the Jenkinsfile is present on the remote branch.
 
 1. Build the agent image using `src/jenkins/k8s-agent/Dockerfile` with `src/jenkins/k8s-agent` as its build context, and publish it to Harbor. Create the `jenkins` namespace and pull Secret, then create the application namespaces listed in `helm/jenkins/deployer-rbac.yaml` before applying that manifest. [Jenkins k3d guide](helm/jenkins/K3D.md)
 2. Install the controller with its metrics overlay after the Prometheus Operator CRDs are available.
@@ -406,28 +254,24 @@ The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Pyt
    set +a
    helm upgrade --install jenkins helm/jenkins -n jenkins --create-namespace \
      -f helm/jenkins/values-k3d.yaml \
-     --set-string "agent.image.registry=${HARBOR_REGISTRY}" \
-     --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_REGISTRY}" \
+     --set-string "agent.image.registry=${HARBOR_K3D_REGISTRY}" \
+     --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_K3D_REGISTRY}" \
      -f src/observability/jenkins/values-prometheus.yaml \
      --wait --timeout 10m
    kubectl get pods,ingress,servicemonitors -n jenkins
    ```
 
-3. Store the GitHub and Harbor credentials in Jenkins. Set `HARBOR_REGISTRY` in the ignored root `.env` (currently `192.168.1.7:5000`). For a fresh controller, set the Jenkins API variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials) and run the job creation script; it reads that registry value and derives the push URL and project path.
+3. Store the GitHub and Harbor credentials in Jenkins. Set the Jenkins API
+   variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials).
+   Configure jobs that build inside k3d to publish through the proxy.
 
    ```bash
    export JENKINS_URL=http://jenkins.localhost:8080
    set -a
    source .env
    set +a
-   bash src/jenkins/create-pipelines.sh
+   HARBOR_REGISTRY="$HARBOR_K3D_REGISTRY" bash src/jenkins/create-pipelines.sh
    ```
-
-   The custom Jenkins agent image also uses `HARBOR_REGISTRY` for its Harbor
-   tag and Kubernetes pull reference. When the host registry address changes,
-   update the Jenkins namespace's `harbor-image-pull` Secret with the new
-   `HARBOR_REGISTRY` address, then run the pull-secret refresh script above.
-   Keep the Harbor username and password in your local environment.
 
 Configure multibranch jobs using the setup guide. For webhook-triggered single-branch builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. [Pipeline job setup](src/jenkins/SETUP.md#create-the-folder-properties-and-pipeline-jobs)
 
@@ -446,7 +290,7 @@ For Airflow batch tasks, set `BATCH_PROCESSOR_IMAGE` to the new versioned Harbor
 
 [Editable draw.io diagram](assets/readme-diagrams/prometheus-grafana-metrics.drawio)
 
-The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and Grafana in `monitoring`. The stack collects Kubernetes and node metrics. Prometheus discovers application endpoints through `ServiceMonitor` objects labeled `release: prometheus-stack`. The Jenkins overlay enables its metrics plugin. Feast metrics require deployment of the Feast API and its optional online ServiceMonitor with the same label. `src/observability/metrics` deploys a PostgreSQL exporter using the existing `datamart-postgres-auth` Secret, ServiceMonitors for datamart, Kafka, and Kafka Connect, and a small REST API exporter for the active Debezium worker in `debezium-ns`. CFK exposes Kafka and Kafka Connect JMX metrics on port 7778. The Debezium exporter reports connector and task states from the worker's Connect REST API.
+The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and Grafana in `monitoring`. The stack collects Kubernetes and node metrics. Prometheus discovers application endpoints through `ServiceMonitor` objects labeled `release: prometheus-stack`. The Jenkins overlay enables its metrics plugin. Feast metrics require deployment of the Feast API and its optional online ServiceMonitor with the same label. `src/observability/metrics` deploys a PostgreSQL exporter using the existing `datamart-postgres-auth` Secret, ServiceMonitors for datamart, Kafka, and Kafka Connect, and a small REST API exporter for the active Debezium worker in `message-queue-ns`. CFK exposes Kafka and Kafka Connect JMX metrics on port 7778. The Debezium exporter reports connector and task states from the worker's Connect REST API.
 
 | Grafana dashboard | What it shows |
 | --- | --- |
@@ -476,10 +320,10 @@ kubectl apply -k src/observability/grafana/jenkins
 kubectl apply -k src/observability/metrics
 kubectl get pods,ingress -n monitoring
 kubectl get servicemonitors -A -l release=prometheus-stack
-kubectl get pods,svc -n data-platform -l app.kubernetes.io/name=datamart-postgres-exporter
+kubectl get pods,svc -n storage-ns -l app.kubernetes.io/name=datamart-postgres-exporter
 ```
 
-The Spark overlay discovers the master, worker, and Connect driver pods in the `spark` namespace by their Spark Operator role labels. The Spark image includes the built-in Prometheus servlet configuration; the Connect driver mounts the same metrics file from a ConfigMap because the operator mounts its own Spark configuration over the image's `conf` directory. Superset does not expose a Prometheus endpoint directly; its `StatsdStatsLogger` sends metrics to `superset-statsd-exporter`, which Prometheus scrapes through a ServiceMonitor. Trino's chart enables a JMX exporter sidecar and coordinator ServiceMonitor, and the Grafana dashboard is provisioned with the rest of the observability dashboards.
+The Spark overlay discovers the master, worker, and Connect driver pods in the `computing-ns` namespace by their Spark Operator role labels. The Spark image includes the built-in Prometheus servlet configuration; the Connect driver mounts the same metrics file from a ConfigMap because the operator mounts its own Spark configuration over the image's `conf` directory. Superset does not expose a Prometheus endpoint directly; its `StatsdStatsLogger` sends metrics to `superset-statsd-exporter`, which Prometheus scrapes through a ServiceMonitor. Trino's chart enables a JMX exporter sidecar and coordinator ServiceMonitor, and the Grafana dashboard is provisioned with the rest of the observability dashboards.
 
 Open [Grafana](http://grafana.localhost:8080) and run the Prometheus query `up` in Explore to check each expected target. A value of `1` means Prometheus can scrape it. For missing Kubernetes targets, check the ServiceMonitor label, selected Service, and named metrics port.
 
@@ -500,4 +344,4 @@ kubectl get elasticsearch,kibana,beats -n logging
 kubectl get pods,ingress -n logging
 ```
 
-Open [Kibana](http://kibana.localhost:8080) and use the `elastic` account from the [logging stack guide](helm/eck-stack/README.md#kibana-login-credentials). In Discover, select or create a `kubernetes-logs-*` data view with `@timestamp` as the time field. Filter by `kubernetes.namespace: "flink"` or `kubernetes.namespace: "airflow"` to check application logs. For a live pod, use `kubectl logs -n <namespace> <pod> -c <container>`. Use Airflow task logs or Kibana after a task pod is removed, and `docker compose logs` with the matching Compose file for host services.
+Open [Kibana](http://kibana.localhost:8080) and use the `elastic` account from the [logging stack guide](helm/eck-stack/README.md#kibana-login-credentials). In Discover, select or create a `kubernetes-logs-*` data view with `@timestamp` as the time field. Filter by `kubernetes.namespace: "computing-ns"` or `kubernetes.namespace: "orchestrator-ns"` to check application logs. For a live pod, use `kubectl logs -n <namespace> <pod> -c <container>`. Use Airflow task logs or Kibana after a task pod is removed, and `docker compose logs` with the matching Compose file for host services.

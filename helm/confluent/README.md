@@ -11,10 +11,10 @@ is sourced from `https://packages.confluent.io/helm`; it is not vendored here.
 
 The active context when these instructions were prepared was
 `k3d-data-platform-cluster`; the kubeconfig has no namespace override. The
-`confluent` namespace is active. Its default StorageClass is
+`message-queue-ns` namespace is active. Its default StorageClass is
 `local-path` (`WaitForFirstConsumer`, reclaim policy `Delete`, no volume
 expansion). The nginx controller is running in `nginx-ingress`, and its
-IngressClass is `nginx`. The resources below target the dedicated `confluent`
+IngressClass is `nginx`. The resources below target the dedicated `message-queue-ns`
 namespace and use `local-path` explicitly for stateful components.
 
 `local-path` is node-local, non-HA, non-expandable storage with a Delete reclaim
@@ -39,14 +39,14 @@ The namespace is shared by the operator and the component custom resources.
 ```bash
 helm repo add confluentinc https://packages.confluent.io/helm
 helm repo update confluentinc
-kubectl create namespace confluent
+kubectl create namespace message-queue-ns
 helm upgrade --install confluent-operator \
   confluentinc/confluent-for-kubernetes \
   --version 0.2038.1 \
-  --namespace confluent \
+  --namespace message-queue-ns \
   --set imagePullSecretRef='' \
   --wait --timeout 10m
-kubectl get pods -n confluent
+kubectl get pods -n message-queue-ns
 ```
 
 After the operator is ready, create the Confluent resources in dependency
@@ -57,7 +57,7 @@ Center. Kafka topics replace the Compose one-shot topic initializer.
 kubectl apply -f helm/confluent/platform.yaml
 # Wait for ZooKeeper, Kafka, Schema Registry, Connect, and Control Center to be
 # reconciled before applying topics; inspect with `kubectl get confluent
-# -n confluent` or the individual resource kinds.
+# -n message-queue-ns` or the individual resource kinds.
 kubectl apply -f helm/confluent/topics.yaml
 kubectl apply -f helm/confluent/ingress.yaml
 kubectl apply -f helm/confluent/debezium-ui.yaml
@@ -85,7 +85,7 @@ before exposing them outside the developer cluster.
 | `connect` 7.9.2, JSON converters, schemas enabled, worker topics, plugin path `/etc/kafka-connect/jars` | CFK `Connect`; worker settings are retained. `Dockerfile.kafka-connect-jdbc` packages the ignored local Confluent JDBC sink and PostgreSQL driver JARs so the existing `online-feature-sink` configuration can run in Kubernetes. |
 | `control-center` 7.9.2; Connect and Schema Registry links; replication factor 1 | CFK `ControlCenter`, internal dependencies, persistent volume, and nginx ingress. |
 | `kafka-clean-topic-init` | Three CFK `KafkaTopic` resources with one partition and one replica. |
-| `debezium` Connect 3.0.0.Final and `debezium-ui` 2.2 | The official Debezium Server operator chart, the Connect 3.0.0.Final worker, and the nginx REST ingress are described in `helm/debezium/`. The Connect worker contains PostgreSQL and MongoDB plugins; source connector registration is performed by `local/docker-compose.source.yaml`. The UI remains a separate Deployment in `confluent`. |
+| `debezium` Connect 3.0.0.Final and `debezium-ui` 2.2 | The official Debezium Server operator chart, the Connect 3.0.0.Final worker, and the nginx REST ingress are described in `helm/debezium/`. The Connect worker contains PostgreSQL and MongoDB plugins; source connector registration is performed by `local/docker-compose.source.yaml`. The UI remains a separate Deployment in `message-queue-ns`. |
 | Published ports 9092/9101, 8081, 8083, 8084, 9021 | HTTP services use nginx ingress where appropriate. Kafka binary traffic uses the internal listener for Kubernetes components and nginx TCP port/NodePort 30092 for the Cassandra Compose producer. |
 
 Compose uses plaintext listeners. CFK's managed internal listener and
@@ -111,7 +111,7 @@ pressure appears. Current JVM and container memory settings are:
 | Control Center | 512 / 768 MiB | 1280 MiB | 2560 MiB |
 | Schema Registry | 256 / 384 MiB | 384 MiB | 768 MiB |
 
-PostgreSQL and MongoDB CDC use `debezium-ns/debezium-connect`. Debezium UI
+PostgreSQL and MongoDB CDC use `message-queue-ns/debezium-connect`. Debezium UI
 connects to that worker.
 | ZooKeeper | 256 / 384 MiB | 384 MiB | 768 MiB |
 
@@ -141,28 +141,31 @@ to Harbor from the repository root after restoring the ignored JDBC plugin
 artifacts:
 
 ```bash
+set -a
+source .env
+set +a
 docker build -f helm/confluent/Dockerfile.kafka-connect-jdbc \
-  -t 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc .
-docker push 192.168.2.21:5000/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc
+  -t "${HARBOR_REGISTRY}/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc" .
+docker push "${HARBOR_REGISTRY}/nyc-data-platform/nyc-taxi-cp-server-connect:7.9.2-jdbc"
 # Copy the existing Harbor pull secret into Connect's namespace.
-kubectl get secret harbor-image-pull -n flink -o json \
-  | jq '.metadata.namespace="confluent" | del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)' \
+kubectl get secret harbor-image-pull -n computing-ns -o json \
+  | jq '.metadata.namespace="message-queue-ns" | del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)' \
   | kubectl apply -f -
 kubectl apply -f helm/confluent/platform.yaml
 kubectl apply -f helm/confluent/topics.yaml
 ```
 
 Before deploying the `connect` worker, give its own Infisical Universal Auth
-identity read access to the five `postgres_golden_*` keys in
-`data-platform-storage-vs-z0` / `dev`. Ensure the Infisical operator watches `confluent`,
+identity read access to the PostgreSQL database, port, username, and password keys in
+`data-platform-storage-vs-z0` / `dev`. Ensure the Infisical operator watches `message-queue-ns`,
 then run:
 
 ```bash
 ./helm/infisical/kafka-connect/configure-auth.sh
-kubectl -n confluent wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+kubectl -n message-queue-ns wait --for=condition=secrets.infisical.com/LastReconcileStatus \
   infisicalstaticsecret/datamart-credentials --timeout=120s
 kubectl apply -f helm/confluent/platform.yaml -l app.kubernetes.io/component=online-feature-connect
-kubectl -n confluent rollout status statefulset/connect --timeout=180s
+kubectl -n message-queue-ns rollout status statefulset/connect --timeout=180s
 ```
 
 The worker injects the synced keys from `connect-datamart-credentials`.
@@ -182,7 +185,7 @@ Create the target table in the Kubernetes datamart, then start the source
 Compose stack. Its one-shot `online_feature_sink_connector` service registers
 or updates the JDBC sink through `http://kafka-connect.localhost:8080`. The
 connector uses the synced endpoint. The current service is
-`datamart-postgres.data-platform.svc.cluster.local:5432`; it unwraps the
+`datamart-postgres.storage-ns.svc.cluster.local:5432`; it unwraps the
 Flink-produced `payload` and inserts its feature columns into the existing
 `public.online_feature` table. For a new connector, Kafka's normal `latest`
 offset reset avoids replaying the topic into the existing rows. This matches
@@ -190,13 +193,13 @@ the current table contract, which has timestamp columns
 for `window_start` and `window_end` and no key column.
 
 ```bash
-kubectl exec -i -n data-platform datamart-postgres-0 -- sh -lc \
+kubectl exec -i -n storage-ns datamart-postgres-0 -- sh -lc \
   'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < helm/postgres/online_feature.sql
 docker compose --project-directory . -f local/docker-compose.source.yaml up -d
 curl -H 'Host: kafka-connect.localhost' \
   http://localhost:8080/connectors/online-feature-sink/status
-kubectl exec -n data-platform datamart-postgres-0 -- sh -lc \
+kubectl exec -n storage-ns datamart-postgres-0 -- sh -lc \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM online_feature"'
 ```
 
@@ -209,11 +212,11 @@ Check the registered connector and its source topic with:
 ```bash
 curl -H 'Host: kafka-connect.localhost' \
   http://localhost:8080/connectors/online-feature-sink/status
-kubectl exec -n confluent kafka-0 -- bash -lc \
-  'kafka-get-offsets --bootstrap-server kafka.confluent.svc.cluster.local:9071 --topic online-feature --time -1'
+kubectl exec -n message-queue-ns kafka-0 -- bash -lc \
+  'kafka-get-offsets --bootstrap-server kafka.message-queue-ns.svc.cluster.local:9071 --topic online-feature --time -1'
 ```
 
-To use Harbor/private images, create an image pull secret in `confluent` and
+To use Harbor/private images, create an image pull secret in `message-queue-ns` and
 reference it using CFK's `spec.image.pullSecretRef`; do not commit credentials.
 For secured Kafka or TLS ingress, create the required Kubernetes Secrets out of
 band and configure CFK's security fields. The current Compose services do not
@@ -229,7 +232,7 @@ kubectl apply --dry-run=server -f helm/confluent/platform.yaml
 kubectl apply --dry-run=server -f helm/confluent/topics.yaml
 kubectl apply --dry-run=server -f helm/confluent/ingress.yaml
 helm template confluent-operator confluentinc/confluent-for-kubernetes \
-  --version 0.2038.1 --namespace confluent
+  --version 0.2038.1 --namespace message-queue-ns
 ```
 
 Server-side dry-run requires a reachable cluster and installed CFK CRDs. The

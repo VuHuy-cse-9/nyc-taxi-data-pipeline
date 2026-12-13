@@ -1,0 +1,8 @@
+# Stable Service address for k3d node hostname resolution.
+service:
+  type: ClusterIP
+  clusterIP: 10.43.64.70
+
+# Update this address when the Docker Compose host moves.
+harbor:
+  host: "192.168.1.7"

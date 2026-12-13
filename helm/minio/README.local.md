@@ -1,7 +1,7 @@
 # MinIO on k3d
 
 This installs the [community MinIO Helm chart](https://github.com/minio/minio/tree/master/helm/minio)
-`minio/minio` version `5.4.0` in the `storage-lakehouse` namespace. The chart repository is archived upstream;
+`minio/minio` version `5.4.0` in the `storage-ns` namespace. The chart repository is archived upstream;
 the chart is still available from `https://charts.min.io/`. MinIO recommends
 its Kubernetes Operator for production deployments.
 
@@ -29,19 +29,19 @@ Create the namespace and a credentials Secret with `rootUser` and
 ```bash
 helm repo add minio https://charts.min.io/
 helm repo update minio
-kubectl create namespace storage-lakehouse --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n storage-lakehouse create secret generic minio-root-credentials \
+kubectl create namespace storage-ns --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n storage-ns create secret generic minio-root-credentials \
   --from-literal=rootUser="$MINIO_ACCESS_KEY" \
   --from-literal=rootPassword="$MINIO_SECRET_KEY" \
   --dry-run=client -o yaml | kubectl apply -f -
 helm upgrade --install minio minio/minio --version 5.4.0 \
-  --namespace storage-lakehouse --values helm/minio/values-k3d.yaml \
+  --namespace storage-ns --values helm/minio/values-k3d.yaml \
   --wait --timeout 10m
 ```
 
-Airflow batch pods use `minio.storage-lakehouse.svc.cluster.local:9000`.
+Airflow batch pods use `minio.storage-ns.svc.cluster.local:9000`.
 Spark Connect runs in Kubernetes and uses the same internal Service endpoint.
-Its MinIO credentials are copied into the `spark` namespace by the
+Its MinIO credentials are copied into the `computing-ns` namespace by the
 [Spark Operator deployment guide](../spark-kubernetes-operator/README.md). The
 API is available at
 `http://minio.172.18.0.3.nip.io:32219` and the console at

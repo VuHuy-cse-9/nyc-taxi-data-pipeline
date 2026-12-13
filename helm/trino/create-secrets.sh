@@ -2,7 +2,7 @@
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-namespace=${1:-trino}
+namespace=${1:-computing-ns}
 set -a
 # shellcheck disable=SC1091
 source "$repo_root/.env"

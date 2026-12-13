@@ -2,7 +2,7 @@ apiVersion: spark.apache.org/v1
 kind: SparkApplication
 metadata:
   name: spark-connect
-  namespace: spark
+  namespace: computing-ns
 spec:
   mainClass: org.apache.spark.sql.connect.service.SparkConnectServer
   runtimeVersions:
@@ -95,7 +95,7 @@ spec:
     spark.connect.grpc.binding.port: "15002"
     spark.metrics.conf: /etc/spark-metrics/metrics.properties
     spark.sql.catalogImplementation: "hive"
-    spark.hadoop.hive.metastore.uris: "thrift://hive-metastore.data-platform.svc.cluster.local:9083"
+    spark.hadoop.hive.metastore.uris: "thrift://hive-metastore.computing-ns.svc.cluster.local:9083"
     spark.hadoop.fs.s3a.endpoint: "http://${env.MINIO_ENDPOINT}"
     spark.hadoop.fs.s3a.access.key: "${env.MINIO_ACCESS_KEY}"
     spark.hadoop.fs.s3a.secret.key: "${env.MINIO_SECRET_KEY}"

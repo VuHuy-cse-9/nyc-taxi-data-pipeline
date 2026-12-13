@@ -15,16 +15,16 @@ upstream dependency templates under `charts/trino-1.40.0.tgz`.
   Keep names and connector properties consistent with
   `src/development/trino/catalog/`.
 - Datamart uses the Kubernetes service
-  `datamart-postgres.data-platform.svc.cluster.local:5432`.
-- The Hive Metastore runs in `data-platform` at
-  `hive-metastore.data-platform.svc.cluster.local:9083`. Deploy
+  `datamart-postgres.storage-ns.svc.cluster.local:5432`.
+- The Hive Metastore runs in `computing-ns` at
+  `hive-metastore.computing-ns.svc.cluster.local:9083`. Deploy
   `helm/hive-metastore` before Trino.
-- MinIO uses the `storage-lakehouse` Kubernetes service. Cassandra uses the
+- MinIO uses the `storage-ns` Kubernetes service. Cassandra uses the
   Docker host LAN address and its Compose-published port in `values-k3d.yaml`.
   Update the Cassandra endpoint when the host or port changes. Do not use
   Compose-only DNS names from a Kubernetes pod.
 - Superset's k3d values should use
-  `trino.trino.svc.cluster.local:8080`. Upgrade Superset after Trino is
+  `trino.computing-ns.svc.cluster.local:8080`. Upgrade Superset after Trino is
   available to apply that connection setting.
 
 ## Secrets
@@ -52,13 +52,13 @@ environment variables through Trino's `${ENV:NAME}` substitution.
 ## Dependency and deployment workflow
 
 Set up Infisical and wait for the MinIO endpoint Secret to sync as described in
-`README.md`. On a fresh deployment, run `./helm/trino/create-secrets.sh trino`
+`README.md`. On a fresh deployment, run `./helm/trino/create-secrets.sh computing-ns`
 before Helm. Run the deployment commands from the repository root.
 
 ```bash
 helm dependency update helm/trino
 helm upgrade --install trino helm/trino \
-  --namespace trino --create-namespace \
+  --namespace computing-ns --create-namespace \
   -f helm/trino/values-k3d.yaml \
   --wait --timeout 15m
 ```
@@ -77,7 +77,7 @@ To inspect rendered resources without applying them:
 
 ```bash
 helm template trino helm/trino \
-  --namespace trino \
+  --namespace computing-ns \
   -f helm/trino/values-k3d.yaml
 ```
 

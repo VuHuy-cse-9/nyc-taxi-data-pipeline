@@ -24,7 +24,7 @@ into the Feast and Airflow namespaces without putting the values in Helm:
 
 ```bash
 helm upgrade --install feast-redis ./helm/redis \
-  --namespace feature-store --create-namespace --wait
+  --namespace feature-serving-ns --create-namespace --wait
 python3 helm/feast-api/scripts/sync-runtime-secret.py
 ```
 
@@ -38,7 +38,7 @@ Airflow is not installed yet, sync only the API Secret with:
 
 ```bash
 python3 helm/feast-api/scripts/sync-runtime-secret.py \
-  --target-namespaces feature-store
+  --target-namespaces feature-serving-ns
 ```
 
 Set `ingress.className` to the installed controller's ingress class and set
@@ -46,14 +46,14 @@ the online and offline hosts to DNS names that resolve to the controller:
 
 ```bash
 helm upgrade --install feast-api ./helm/feast-api \
-  --namespace feature-store --create-namespace \
+  --namespace feature-serving-ns --create-namespace \
   -f helm/feast-api/values-k3d.yaml \
   --wait --timeout 10m
 ```
 
 The k3d profile uses the Harbor `dev` image tag produced by the feature-store
 Jenkins multibranch job, the `harbor-image-pull` Secret, the existing Trino
-service (`trino.trino.svc.cluster.local:8080`), and the `feast-redis` ClusterIP
+service (`trino.computing-ns.svc.cluster.local:8080`), and the `feast-redis` ClusterIP
 service. Trino reads `datamart.public.online_feature`; historical retrieval
 uploads entity dataframes to the `silver.default` schema, which must allow
 table creation. The Airflow materializer uses this same image tag. Its ingress hosts are
@@ -61,8 +61,8 @@ table creation. The Airflow materializer uses this same image tag. Its ingress h
 
 In-cluster clients can use the Services directly:
 
-- Online: `http://feast-api-online.feature-store.svc.cluster.local:6566`
-- Offline: `feast-api-offline.feature-store.svc.cluster.local:8815`
+- Online: `http://feast-api-online.feature-serving-ns.svc.cluster.local:6566`
+- Offline: `feast-api-offline.feature-serving-ns.svc.cluster.local:8815`
 
 Ingress hosts route to the same backends for clients outside the cluster.
 For SDK clients, use the full `http://` URL for the online server and the
@@ -71,6 +71,12 @@ offline host and port in the Feast remote offline-store configuration.
 The Airflow `feast_materialization_dag` runs `feast materialize-incremental`
 hourly. Its Kubernetes task pod uses the same Feast image and runtime Secret to
 read through Trino and write online features to Redis.
+
+If the deployed Harbor image uses a PostgreSQL offline store, add
+`-f helm/feast-api/values-k3d-postgres.yaml` after the base k3d profile. Set
+`FEAST_OFFLINE_STORE_TYPE=postgres` in Airflow’s `airflow-registry-config`
+ConfigMap in `orchestrator-ns` and restart the DAG processor to reload it.
+This profile reads features directly from the datamart and uses the same Redis service.
 
 For an initial load of historical rows older than the FeatureView TTL, run a
 one-time `feast materialize START END` job with the same image, Feast

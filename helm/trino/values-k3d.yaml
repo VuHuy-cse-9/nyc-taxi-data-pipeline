@@ -46,12 +46,12 @@ trino:
   catalogs:
     datamart: |
       connector.name=postgresql
-      connection-url=jdbc:postgresql://datamart-postgres.data-platform.svc.cluster.local:5432/${ENV:DATAMART_DB}
+      connection-url=jdbc:postgresql://datamart-postgres.storage-ns.svc.cluster.local:5432/${ENV:DATAMART_DB}
       connection-user=${ENV:DATAMART_USER}
       connection-password=${ENV:DATAMART_PASSWORD}
     dwh: |
       connector.name=delta_lake
-      hive.metastore.uri=thrift://hive-metastore.data-platform.svc.cluster.local:9083
+      hive.metastore.uri=thrift://hive-metastore.computing-ns.svc.cluster.local:9083
       fs.native-s3.enabled=true
       s3.endpoint=http://${ENV:MINIO_ENDPOINT}
       s3.aws-access-key=${ENV:MINIO_ACCESS_KEY}
@@ -61,7 +61,7 @@ trino:
       delta.register-table-procedure.enabled=true
     silver: |
       connector.name=hive
-      hive.metastore.uri=thrift://hive-metastore.data-platform.svc.cluster.local:9083
+      hive.metastore.uri=thrift://hive-metastore.computing-ns.svc.cluster.local:9083
       hive.recursive-directories=true
       fs.native-s3.enabled=true
       s3.endpoint=http://${ENV:MINIO_ENDPOINT}

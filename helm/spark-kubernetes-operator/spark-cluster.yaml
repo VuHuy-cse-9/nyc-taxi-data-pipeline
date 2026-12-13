@@ -2,7 +2,7 @@ apiVersion: spark.apache.org/v1
 kind: SparkCluster
 metadata:
   name: spark-cluster
-  namespace: spark
+  namespace: computing-ns
 spec:
   runtimeVersions:
     sparkVersion: "4.0.2"

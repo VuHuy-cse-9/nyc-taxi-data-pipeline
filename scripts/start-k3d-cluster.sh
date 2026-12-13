@@ -20,5 +20,10 @@ fi
 
 k3d cluster start --wait --timeout 2m "${CLUSTER_NAME}"
 kubectl config use-context "${CONTEXT}"
+proxy_type="$(kubectl -n image-registry get service harbor-proxy --ignore-not-found \
+    -o jsonpath='{.spec.type}')"
+if [[ "$proxy_type" == ClusterIP ]]; then
+    "$(dirname -- "${BASH_SOURCE[0]}")/configure-k3d-harbor.sh" --hosts-only
+fi
 kubectl wait --for=condition=Ready node --all --timeout=2m
 kubectl get nodes
