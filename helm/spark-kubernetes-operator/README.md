@@ -20,13 +20,11 @@ helm upgrade --install spark-operator helm/spark-kubernetes-operator \
   --wait --timeout 5m
 ```
 
-The Spark Connect driver and executor pods need MinIO's root credential Secret
-in their namespace. Copy the existing Secret without printing its values:
+Set up [Infisical sync for Spark](../infisical/spark/README.md) and wait for
+`minio-credentials` to report `SYNCED=True`. The Infisical operator populates
+`spark/minio-root-credentials` for the Spark worker, driver, and executors.
 
 ```bash
-kubectl get secret minio-root-credentials -n storage-lakehouse -o json \
-  | python3 -c 'import json,sys; s=json.load(sys.stdin); s["metadata"]["namespace"]="spark"; s["metadata"]["resourceVersion"]=""; s["metadata"].pop("uid",None); s["metadata"].pop("creationTimestamp",None); print(json.dumps(s))' \
-  | kubectl apply -f -
 kubectl apply -f helm/spark-kubernetes-operator/spark-cluster.yaml
 kubectl apply -f helm/spark-kubernetes-operator/spark-metrics-configmap.yaml
 kubectl apply -f helm/spark-kubernetes-operator/spark-connect.yaml
