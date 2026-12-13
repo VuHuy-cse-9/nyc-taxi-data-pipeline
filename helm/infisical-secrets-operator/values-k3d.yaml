@@ -1,0 +1,7 @@
+# Limit watches and namespaced RBAC to monitoring and Spark.
+scopedNamespaces:
+  - monitoring
+  - spark
+scopedRBAC: true
+namespaceIsolation: true
+installCRDs: true

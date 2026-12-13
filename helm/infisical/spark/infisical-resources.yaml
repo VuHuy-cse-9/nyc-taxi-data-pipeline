@@ -1,0 +1,55 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical
+  namespace: spark
+spec:
+  address: http://infisical-infisical.secret-management.svc.cluster.local:8080/api
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: minio
+  namespace: spark
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: spark
+  method: universal
+  universal:
+    clientIdRef:
+      name: infisical-minio-auth
+      namespace: spark
+      key: clientId
+    clientSecretRef:
+      name: infisical-minio-auth
+      namespace: spark
+      key: clientSecret
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: minio-credentials
+  namespace: spark
+spec:
+  infisicalAuthRef:
+    name: minio
+    namespace: spark
+  sources:
+    - projectSlug: lakehouse-vs-z0
+      environmentSlug: dev
+      secretPath: /
+  syncOptions:
+    refreshInterval: 1m
+    instantUpdates: true
+  targets:
+    - name: minio-root-credentials
+      namespace: spark
+      kind: Secret
+      creationPolicy: Owner
+      secretType: Opaque
+      template:
+        engineVersion: v1
+        data:
+          rootUser: '{{ .minio_access_key.Value }}'
+          rootPassword: '{{ .minio_secret_key.Value }}'

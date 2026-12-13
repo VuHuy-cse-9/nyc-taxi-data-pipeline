@@ -178,9 +178,12 @@ The Spark Master UI lists workers and applications. Open it locally with `kubect
    helm upgrade --install spark-operator helm/spark-kubernetes-operator \
      --namespace spark --create-namespace \
      --values helm/spark-kubernetes-operator/values-k3d.yaml --wait --timeout 5m
-   kubectl get secret minio-root-credentials -n storage-lakehouse -o json \
-     | python3 -c 'import json,sys; s=json.load(sys.stdin); s["metadata"]["namespace"]="spark"; s["metadata"]["resourceVersion"]=""; s["metadata"].pop("uid",None); s["metadata"].pop("creationTimestamp",None); print(json.dumps(s))' \
-     | kubectl apply -f -
+   ```
+
+   Follow the [Infisical setup for Spark](helm/infisical/spark/README.md) and wait for
+   `minio-credentials` to report `SYNCED=True`. Then apply the Spark workloads.
+
+   ```bash
    kubectl apply -f helm/spark-kubernetes-operator/spark-cluster.yaml
    kubectl apply -f helm/spark-kubernetes-operator/spark-connect.yaml
    kubectl apply -f helm/spark-kubernetes-operator/spark-connect-service.yaml
@@ -403,7 +406,7 @@ The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and 
 
 Trino, Superset, and optional Feast metrics can also be queried in Grafana Explore.
 
-Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `admin-user` and `admin-password` before installation.
+Grafana reads the `grafana-admin` Secret with keys `admin-user` and `admin-password`. The Infisical operator can create and maintain this Secret; see the [Infisical and Grafana setup](helm/infisical/README-k3d.md).
 
 ```bash
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
