@@ -30,6 +30,14 @@ variants launch batch work in the Harbor batch-processor image with
   `SPARK_REMOTE` and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
   `sc://spark-connect.computing-ns.svc.cluster.local:15002` for the Spark Connect
   Service in Kubernetes.
+- Configure an Airflow connection named `dashboard_airflow_api` for the
+  Kubernetes dashboard sensors. Use connection type HTTP and set Host to
+  `http://airflow-api-server.orchestrator-ns.svc.cluster.local:8080` (including
+  the scheme and port). Set Login and Password to a dedicated FAB user's
+  credentials. Give its role read access to `DAG Runs`, `Task Instances`, and
+  the three DAG resources `DAG:green_taxi_k8s_dag`,
+  `DAG:yellow_taxi_k8s_dag`, and `DAG:fhvhv_taxi_k8s_dag`. Store the
+  password in the Airflow connection or a configured secrets backend.
 - Sync MinIO credentials before publishing the Kubernetes taxi DAGs and the
   Team A dashboard DAG. Give a dedicated Airflow Universal Auth identity read
   access to `minio_access_key` and `minio_secret_key` in
