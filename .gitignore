@@ -14,6 +14,7 @@ assets/volumes
 /src/harbor/*.sigstore.json
 /src/harbor/account.txt
 /src/harbor/installer/input/
+/src/harbor/installer/common/config/
 src/development/dashboard/.env.runtime
 assets/jars/
 src/offline_pipeline/orchestrator/logs
