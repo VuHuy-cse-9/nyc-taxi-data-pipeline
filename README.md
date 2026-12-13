@@ -69,6 +69,10 @@ The Superset home page lists the operations dashboard and live feature charts. T
 </details>
 
 [Watch the Superset walkthrough (MP4)](assets/images/superset/superset-demo.mp4)
+  
+
+https://github.com/user-attachments/assets/188c30c4-c341-4d81-b8c8-c31ba1b4b4c9
+
 
 Product owners use the monthly dashboard to compare trip counts, reported revenue, fares, and pickup-zone activity across taxi services. Near-real-time charts help them follow current trip activity between monthly reports.
 
