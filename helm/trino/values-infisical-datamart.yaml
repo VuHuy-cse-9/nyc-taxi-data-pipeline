@@ -1,0 +1,9 @@
+# Apply after the synced credentials have passed a PostgreSQL login check.
+trino:
+  envFrom:
+    - secretRef:
+        name: trino-catalog-credentials
+    - secretRef:
+        name: trino-minio-endpoint
+    - secretRef:
+        name: trino-datamart-credentials

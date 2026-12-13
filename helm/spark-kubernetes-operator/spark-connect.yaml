@@ -30,6 +30,11 @@ spec:
                 cpu: 1500m
                 memory: 2560Mi
             env:
+              - name: MINIO_ENDPOINT
+                valueFrom:
+                  secretKeyRef:
+                    name: minio-root-credentials
+                    key: endpoint
               - name: MINIO_ACCESS_KEY
                 valueFrom:
                   secretKeyRef:
@@ -58,6 +63,11 @@ spec:
                 cpu: "3"
                 memory: 4Gi
             env:
+              - name: MINIO_ENDPOINT
+                valueFrom:
+                  secretKeyRef:
+                    name: minio-root-credentials
+                    key: endpoint
               - name: MINIO_ACCESS_KEY
                 valueFrom:
                   secretKeyRef:
@@ -86,7 +96,7 @@ spec:
     spark.metrics.conf: /etc/spark-metrics/metrics.properties
     spark.sql.catalogImplementation: "hive"
     spark.hadoop.hive.metastore.uris: "thrift://hive-metastore.data-platform.svc.cluster.local:9083"
-    spark.hadoop.fs.s3a.endpoint: "http://minio.storage-lakehouse.svc.cluster.local:9000"
+    spark.hadoop.fs.s3a.endpoint: "http://${env.MINIO_ENDPOINT}"
     spark.hadoop.fs.s3a.access.key: "${env.MINIO_ACCESS_KEY}"
     spark.hadoop.fs.s3a.secret.key: "${env.MINIO_SECRET_KEY}"
     spark.hadoop.fs.s3a.path.style.access: "true"

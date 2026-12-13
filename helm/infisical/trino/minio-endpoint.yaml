@@ -1,0 +1,25 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: minio-endpoint
+  namespace: trino
+spec:
+  infisicalAuthRef:
+    name: datamart
+    namespace: trino
+  sources:
+    - projectSlug: lakehouse-vs-z0
+      environmentSlug: dev
+      secretPath: /
+  syncOptions:
+    refreshInterval: 1m
+  targets:
+    - name: trino-minio-endpoint
+      namespace: trino
+      kind: Secret
+      creationPolicy: Owner
+      secretType: Opaque
+      template:
+        engineVersion: v1
+        data:
+          MINIO_ENDPOINT: '{{ .minio_endpoint.Value }}'

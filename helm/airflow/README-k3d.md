@@ -27,11 +27,30 @@ variants launch batch work in the Harbor batch-processor image with
 - Set Airflow Variables for the cross-stack endpoints and credentials:
   `BATCH_PROCESSOR_IMAGE` (for example
   `${HARBOR_K3D_REGISTRY}/nyc-data-platform/offline-batch-processor:1.42`),
-  `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SPARK_REMOTE`,
+  `SPARK_REMOTE`,
   `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`,
   `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
   `sc://spark-connect.spark.svc.cluster.local:15002` for the Spark Connect
   Service in Kubernetes.
+- Sync MinIO credentials before publishing the Kubernetes taxi DAGs and the
+  Team A dashboard DAG. Give a dedicated Airflow Universal Auth identity read
+  access to `minio_access_key`, `minio_secret_key`, and `minio_endpoint` in
+  `lakehouse-vs-z0`,
+  environment `dev`, path `/`. Use that identity's Universal Auth Client ID
+  and a client secret with no use limit. With the Infisical operator watching
+  `airflow`, run from the repository root:
+
+  ```bash
+  ./helm/infisical/airflow/configure-auth.sh
+  kubectl -n airflow wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+    infisicalstaticsecret/minio-credentials --timeout=120s
+  ```
+
+  The operator populates `airflow-minio-credentials`. The taxi batch pods
+  and dashboard aggregation pod read the credentials and endpoint at startup.
+  Store the endpoint as a bare host and port. Publish the updated DAGs
+  through Jenkins after the sync succeeds. The Compose DAGs keep their own
+  configuration.
 - A `feast-runtime-credentials` Secret must exist in `airflow` so the Feast
   materialization task pod can read PostgreSQL credentials and the registry
   URL. Create or refresh it with
@@ -46,8 +65,7 @@ ConfigMap refresh.
 Spark runs in Kubernetes through the chart and manifests in
 `helm/spark-kubernetes-operator/README.md`. Install MinIO as described in
 `helm/minio/README.md`, then install the operator and apply the Spark resources
-using that guide. The guide also copies MinIO credentials into the `spark`
-namespace without printing the values.
+using that guide. Infisical syncs Spark's MinIO credentials to its namespace.
 
 Airflow task pods connect to `spark-connect.spark.svc.cluster.local:15002`.
 Spark uses `hive-metastore.data-platform.svc.cluster.local:9083` and

@@ -8,6 +8,7 @@ from kubernetes.client import models as k8s
 
 IMAGE = "{{ var.value.BATCH_PROCESSOR_IMAGE }}"
 REGISTRY_PULL_SECRET = "harbor-image-pull"
+MINIO_RUNTIME_SECRET = "airflow-minio-credentials"
 
 
 def same_calendar_date(logical_date, **_context):
@@ -27,7 +28,7 @@ def build_partition_env():
     }
 
 
-def make_batch_pod(task_id, name, module, env_vars):
+def make_batch_pod(task_id, name, module, env_vars, env_from=None):
     return KubernetesPodOperator(
         task_id=task_id,
         name=name,
@@ -36,6 +37,7 @@ def make_batch_pod(task_id, name, module, env_vars):
         cmds=["uv", "run", "-m"],
         arguments=[module],
         env_vars=env_vars,
+        env_from=env_from,
         image_pull_policy="IfNotPresent",
         image_pull_secrets=[k8s.V1LocalObjectReference(name=REGISTRY_PULL_SECRET)],
         get_logs=True,
@@ -82,9 +84,6 @@ with DAG(
     )
     aggregate_env = {
         **build_partition_env(),
-        "MINIO_ENDPOINT": "minio.storage-lakehouse.svc.cluster.local:9000",
-        "MINIO_ACCESS_KEY": "{{ var.value.MINIO_ACCESS_KEY }}",
-        "MINIO_SECRET_KEY": "{{ var.value.MINIO_SECRET_KEY }}",
         "SPARK_REMOTE": "{{ var.value.SPARK_REMOTE }}",
     }
     aggregate = make_batch_pod(
@@ -92,6 +91,11 @@ with DAG(
         name="aggregate-taxi-dashboard",
         module="dashboard.dashboard",
         env_vars=aggregate_env,
+        env_from=[
+            k8s.V1EnvFromSource(
+                secret_ref=k8s.V1SecretEnvSource(name=MINIO_RUNTIME_SECRET)
+            )
+        ],
     )
 
     source_sensors >> aggregate

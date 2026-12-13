@@ -1,7 +1,9 @@
-# Limit watches and namespaced RBAC to monitoring and Spark.
+# Limit watches and namespaced RBAC to monitoring, Spark, Trino, and Airflow.
 scopedNamespaces:
   - monitoring
   - spark
+  - trino
+  - airflow
 scopedRBAC: true
 namespaceIsolation: true
 installCRDs: true

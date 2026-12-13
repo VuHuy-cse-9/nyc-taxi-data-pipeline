@@ -83,6 +83,16 @@ helm/infisical/spark/*
 !helm/infisical/spark/README.md
 !helm/infisical/spark/configure-auth.sh
 !helm/infisical/spark/infisical-resources.yaml
+!helm/infisical/trino/
+helm/infisical/trino/*
+!helm/infisical/trino/configure-auth.sh
+!helm/infisical/trino/infisical-resources.yaml
+!helm/infisical/trino/minio-endpoint.yaml
+!helm/infisical/configure-universal-auth.sh
+!helm/infisical/airflow/
+helm/infisical/airflow/*
+!helm/infisical/airflow/configure-auth.sh
+!helm/infisical/airflow/infisical-resources.yaml
 !helm/infisical-secrets-operator/
 helm/infisical-secrets-operator/*
 !helm/infisical-secrets-operator/.helmignore

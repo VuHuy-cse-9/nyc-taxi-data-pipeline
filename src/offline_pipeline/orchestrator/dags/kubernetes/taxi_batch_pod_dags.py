@@ -16,6 +16,7 @@ TAXI_MODULES = {
 }
 IMAGE = "{{ var.value.BATCH_PROCESSOR_IMAGE }}"
 REGISTRY_PULL_SECRET = "harbor-image-pull"
+MINIO_RUNTIME_SECRET = "airflow-minio-credentials"
 
 
 def check_url_callable(url, **_context):
@@ -35,9 +36,6 @@ def build_batch_env(taxi_type):
         "DATASOURCE_TO_DOWNLOAD": taxi_type,
         "INGESTION_YEAR": "{{ data_interval_start.year }}",
         "INGESTION_MONTH": "{{ '%02d' % data_interval_start.month }}",
-        "MINIO_ENDPOINT": "minio.storage-lakehouse.svc.cluster.local:9000",
-        "MINIO_ACCESS_KEY": "{{ var.value.MINIO_ACCESS_KEY }}",
-        "MINIO_SECRET_KEY": "{{ var.value.MINIO_SECRET_KEY }}",
         "SPARK_REMOTE": "{{ var.value.SPARK_REMOTE }}",
     }
 
@@ -51,6 +49,11 @@ def batch_pod(task_id, command, env_vars, name):
         cmds=["uv", "run", "-m"],
         arguments=[command],
         env_vars=env_vars,
+        env_from=[
+            k8s.V1EnvFromSource(
+                secret_ref=k8s.V1SecretEnvSource(name=MINIO_RUNTIME_SECRET)
+            )
+        ],
         image_pull_policy="IfNotPresent",
         image_pull_secrets=[k8s.V1LocalObjectReference(name=REGISTRY_PULL_SECRET)],
         get_logs=True,

@@ -50,6 +50,39 @@ The cluster also has chart/operator-generated certificates, webhook keys, monito
 - Feast's sync script derives runtime credentials from `datamart-postgres-auth` and writes `feast-runtime-credentials` into two namespaces.
 - Jenkins credentials and Compose secrets are outside the Kubernetes Secret sync path today.
 
+### Datamart PostgreSQL inventory
+
+The Kubernetes datamart runs as `data-platform/datamart-postgres`. Its
+PostgreSQL 17 service is
+`datamart-postgres.data-platform.svc.cluster.local:5432`, the database is
+`datamart`, and the 10 GiB `data-platform/datamart-postgres` PVC holds its data.
+The `public` schema contains taxi marts, the Team A dashboard table,
+`online_feature`, and Feast registry tables.
+
+| Consumer | How it connects | Current source of connection settings |
+|---|---|---|
+| PostgreSQL server and metrics exporter | Direct | `data-platform/datamart-postgres-auth` has `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. The ignored local manifest is `helm/postgres/datamart-postgres-secret.yaml`. |
+| Trino | Direct via the `datamart` JDBC catalog | `helm/trino/values-k3d.yaml` sets the endpoint. `trino/trino-catalog-credentials` supplies `DATAMART_DB`, `DATAMART_USER`, and `DATAMART_PASSWORD`. `helm/trino/create-secrets.sh` reads them from the root `.env`. That Secret also holds MinIO keys. |
+| Confluent Kafka Connect | Direct. The JDBC sink writes Flink features to `public.online_feature`. | The `online_feature_sink_connector` service in `local/docker-compose.source.yaml` registers the connector using `DATAMART_*` settings from the root `.env`. The registered connector has its own configuration in Kafka Connect. |
+| Airflow Team A dashboard task | Direct for the dashboard write | `src/offline_pipeline/orchestrator/dags/kubernetes/team_a_dashboard_pod_dag.py` passes Airflow `DATAMART_*` Variables to the task pod. Airflow has a separate metadata PostgreSQL database. |
+| Feast APIs and Airflow Feast materialization | Direct for the SQL registry. Offline reads go through Trino; the online store is Redis. | `feature-store/feast-runtime-credentials` and `airflow/feast-runtime-credentials` contain the datamart fields and a derived `FEAST_REGISTRY_URL`. `helm/feast-api/scripts/sync-runtime-secret.py` creates both copies. |
+| Superset dashboard | Through Trino's `datamart` catalog | The dashboard provisioner uses a Trino URI. `superset/superset-env` also contains a duplicate datamart credential set. Superset has a separate metadata PostgreSQL database. |
+
+The Trino, Superset, and two Feast Secret copies matched all three fields in
+`data-platform/datamart-postgres-auth` in the live check. PostgreSQL showed
+connections from Confluent Kafka Connect and the exporter at the time of
+inspection. The Feast API deployments were unavailable at that time.
+
+The [Trino setup procedure](helm/trino/README.md#sync-datamart-credentials-from-infisical)
+prepares a separate `trino-datamart-credentials` sync target for the first
+cutover. The live deployment still uses its original datamart login because
+PostgreSQL rejected the synced credentials. The Helm overlay enables the
+switch after a successful login check.
+
+The root `.env` also supplies local Compose settings. Keep the local
+`datamart_db` configuration distinct from the in-cluster service DNS. Hive
+Metastore and Infisical each have their own PostgreSQL service.
+
 ## Recommended design
 
 Deploy two separate components:
@@ -81,7 +114,7 @@ Install the Infisical Kubernetes Operator separately from the Infisical service.
 
 Create projects/environments and entries for stable credentials. Initial candidates:
 
-- Datamart PostgreSQL credentials, used by Hive Metastore, Trino, Feast, Airflow, and other clients.
+- Datamart PostgreSQL credentials, used by Trino, Kafka Connect, Feast, the Airflow dashboard task, and the PostgreSQL exporter.
 - MinIO credentials; prefer separate limited service credentials for application clients rather than distributing the root credential.
 - Hive Metastore database credentials.
 - Superset administrator and metadata database credentials.

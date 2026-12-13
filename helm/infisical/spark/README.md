@@ -3,7 +3,9 @@
 Spark's driver and executor already read `minio-root-credentials` in the
 `spark` namespace, using `rootUser` and `rootPassword`. This Infisical resource
 maps `minio_access_key` and `minio_secret_key` from the `lakehouse` project's
-Development environment (`dev`) at `/` into those existing Kubernetes Secret keys.
+Development environment (`dev`) at `/` into those Kubernetes Secret keys.
+The same resource maps `minio_endpoint` to `endpoint`. Set that value to a
+bare host and port. The Spark Connect S3A configuration adds `http://`.
 
 Install [Infisical and its Secrets Operator on k3d](../README-k3d.md) if
 they are not running yet. The operator must watch the `spark` namespace.
@@ -29,5 +31,5 @@ kubectl get secret minio-root-credentials -n spark -o json \
 ```
 
 The Infisical operator will write the target Secret after successful auth. The
-Spark driver and executor read it as environment variables when their pods start.
+Spark workers, drivers, and executors receive the values as environment variables when their pods start.
 Relaunch active Spark applications that need to pick up changed values.

@@ -30,11 +30,12 @@ upstream dependency templates under `charts/trino-1.40.0.tgz`.
 ## Secrets
 
 `create-secrets.sh` sources the repository root `.env` and creates the
-`trino-catalog-credentials` Secret in the chosen namespace. Required variables
-are `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `DATAMART_DB`, `DATAMART_USER`, and
-`DATAMART_PASSWORD`.
+`trino-catalog-credentials` Secret with the current MinIO and datamart
+credentials. Infisical syncs the MinIO endpoint separately. For the datamart
+cutover, validate the credentials in `trino-datamart-credentials` against
+PostgreSQL before adding the `values-infisical-datamart.yaml` overlay.
 
-Keep credentials in that Kubernetes Secret. Do not put credential values in
+Keep credentials in Kubernetes Secrets. Do not put credential values in
 `values-k3d.yaml`, catalog ConfigMaps, templates, documentation, or command-line
 Helm `--set` arguments. The catalog files should refer to credential
 environment variables through Trino's `${ENV:NAME}` substitution.
@@ -50,11 +51,12 @@ environment variables through Trino's `${ENV:NAME}` substitution.
 
 ## Dependency and deployment workflow
 
-From the repository root:
+Set up Infisical and wait for the MinIO endpoint Secret to sync as described in
+`README.md`. On a fresh deployment, run `./helm/trino/create-secrets.sh trino`
+before Helm. Run the deployment commands from the repository root.
 
 ```bash
 helm dependency update helm/trino
-./helm/trino/create-secrets.sh trino
 helm upgrade --install trino helm/trino \
   --namespace trino --create-namespace \
   -f helm/trino/values-k3d.yaml \

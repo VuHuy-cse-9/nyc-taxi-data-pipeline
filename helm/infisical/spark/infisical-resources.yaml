@@ -53,3 +53,4 @@ spec:
         data:
           rootUser: '{{ .minio_access_key.Value }}'
           rootPassword: '{{ .minio_secret_key.Value }}'
+          endpoint: '{{ .minio_endpoint.Value }}'

@@ -1,0 +1,55 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical
+  namespace: airflow
+spec:
+  address: http://infisical-infisical.secret-management.svc.cluster.local:8080/api
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: minio
+  namespace: airflow
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: airflow
+  method: universal
+  universal:
+    clientIdRef:
+      name: airflow-infisical-auth
+      namespace: airflow
+      key: clientId
+    clientSecretRef:
+      name: airflow-infisical-auth
+      namespace: airflow
+      key: clientSecret
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: minio-credentials
+  namespace: airflow
+spec:
+  infisicalAuthRef:
+    name: minio
+    namespace: airflow
+  sources:
+    - projectSlug: lakehouse-vs-z0
+      environmentSlug: dev
+      secretPath: /
+  syncOptions:
+    refreshInterval: 1m
+  targets:
+    - name: airflow-minio-credentials
+      namespace: airflow
+      kind: Secret
+      creationPolicy: Owner
+      secretType: Opaque
+      template:
+        engineVersion: v1
+        data:
+          MINIO_ACCESS_KEY: '{{ .minio_access_key.Value }}'
+          MINIO_SECRET_KEY: '{{ .minio_secret_key.Value }}'
+          MINIO_ENDPOINT: '{{ .minio_endpoint.Value }}'

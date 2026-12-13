@@ -1,0 +1,56 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical
+  namespace: trino
+spec:
+  address: http://infisical-infisical.secret-management.svc.cluster.local:8080/api
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: datamart
+  namespace: trino
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: trino
+  method: universal
+  universal:
+    clientIdRef:
+      name: trino-infisical-auth
+      namespace: trino
+      key: clientId
+    clientSecretRef:
+      name: trino-infisical-auth
+      namespace: trino
+      key: clientSecret
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: datamart-credentials
+  namespace: trino
+spec:
+  infisicalAuthRef:
+    name: datamart
+    namespace: trino
+  sources:
+    # Use the Infisical location where the DATAMART_* keys are stored.
+    - projectSlug: lakehouse-vs-z0
+      environmentSlug: dev
+      secretPath: /
+  syncOptions:
+    refreshInterval: 1m
+  targets:
+    - name: trino-datamart-credentials
+      namespace: trino
+      kind: Secret
+      creationPolicy: Owner
+      secretType: Opaque
+      template:
+        engineVersion: v1
+        data:
+          DATAMART_DB: '{{ .DATAMART_DB.Value }}'
+          DATAMART_USER: '{{ .DATAMART_USER.Value }}'
+          DATAMART_PASSWORD: '{{ .DATAMART_PASSWORD.Value }}'

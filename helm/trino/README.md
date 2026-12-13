@@ -25,12 +25,54 @@ minimum reclaim; when below that level it can taint the node and evict Trino.
 Expand Docker disk or clean unused images before deployment and before
 increasing Trino's local data or query spill usage.
 
-Set the MinIO and datamart credentials in the root `.env`; the helper creates a
-Kubernetes Secret without embedding those values in Helm configuration.
+### Sync datamart credentials from Infisical
+
+In Infisical, set `DATAMART_DB`, `DATAMART_USER`, and `DATAMART_PASSWORD`
+to the credentials that already work against the datamart. The
+[Trino resource manifest](../infisical/trino/infisical-resources.yaml) reads
+from `lakehouse-vs-z0`, environment `dev`, and path `/`. Edit that source if
+the datamart keys are stored elsewhere. Give Trino's machine identity read
+access to those keys. Use its **Universal Auth Client ID** and a client secret
+with no use limit.
+
+Create the namespace and install or upgrade the Infisical Secrets Operator so
+it watches `trino`. For a new Infisical installation, follow the
+[k3d setup guide](../infisical/README-k3d.md) first.
+
+```bash
+kubectl create namespace trino --dry-run=client -o yaml | kubectl apply -f -
+./helm/infisical-secrets-operator/install-k3d.sh secret-management
+./helm/infisical/trino/configure-auth.sh
+kubectl -n trino wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+  infisicalstaticsecret/datamart-credentials --timeout=120s
+kubectl -n trino wait --for=condition=secrets.infisical.com/LastReconcileStatus \
+  infisicalstaticsecret/minio-endpoint --timeout=120s
+```
+
+The script prompts for Trino's Universal Auth credentials and applies the
+manifest that syncs `trino/trino-datamart-credentials`. It also applies
+[`minio-endpoint.yaml`](../infisical/trino/minio-endpoint.yaml), which syncs the
+bare host and port from `minio_endpoint` in `lakehouse-vs-z0` / `dev` / `/`
+to `trino-minio-endpoint`. The `dwh` and `silver` catalogs add `http://`.
+To change only the datamart source
+after initial setup, edit the manifest and reapply it with `kubectl apply -f
+helm/infisical/trino/infisical-resources.yaml`.
+
+### Install or upgrade Trino
+
+The standard Helm values use `trino-catalog-credentials` for the existing
+MinIO and datamart credentials, and `trino-minio-endpoint` for the Infisical
+endpoint. For a fresh installation, populate the credentials in the root
+`.env` and run `./helm/trino/create-secrets.sh trino`. Wait for the endpoint
+Secret to sync before upgrading Trino.
+
+After the credentials in `trino-datamart-credentials` pass a PostgreSQL login
+check, add `-f helm/trino/values-infisical-datamart.yaml` after the base values
+in the Helm command below. The overlay lists the synced datamart credentials
+last, so they take precedence over the existing `DATAMART_*` keys.
 
 ```bash
 helm dependency update helm/trino
-./helm/trino/create-secrets.sh trino
 helm upgrade --install trino helm/trino \
   --namespace trino --create-namespace \
   -f helm/trino/values-k3d.yaml \
@@ -47,4 +89,5 @@ Check the catalog list and metrics scrape:
 ```bash
 kubectl get pods,ingress,servicemonitor -n trino
 kubectl exec -n trino deploy/trino-coordinator -- trino --execute 'SHOW CATALOGS'
+kubectl exec -n trino deploy/trino-coordinator -- trino --execute 'SHOW SCHEMAS FROM datamart'
 ```

@@ -11,6 +11,8 @@ Create the namespaces watched by the operator, then deploy Infisical and its ope
 ```bash
 kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
 kubectl create namespace spark --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace trino --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
 ./helm/infisical/install-k3d.sh secret-management
 ./helm/infisical-secrets-operator/install-k3d.sh secret-management
 ```
@@ -30,8 +32,16 @@ kubectl get secret infisical-runtime -n secret-management \
 ```
 
 The secrets operator runs in `secret-management` and is configured to watch
-the `monitoring` and `spark` namespaces. Its current API uses
+the `monitoring`, `spark`, `trino`, and `airflow` namespaces. Its current API uses
 `InfisicalConnection`, `InfisicalAuth`, and `InfisicalStaticSecret` resources.
 The Spark MinIO credential sync is described in
 [`spark/README.md`](spark/README.md). It requires a separate machine identity
 for the `lakehouse` project.
+
+Trino and Airflow also declare their source project, environment, and path in
+their own `infisical-resources.yaml` files. Run
+`./helm/infisical/trino/configure-auth.sh` for Trino or
+`./helm/infisical/airflow/configure-auth.sh` for Airflow. Both scripts use the
+same Universal Auth helper to store each app's credentials in its own namespace.
+See the [Trino guide](../trino/README.md) and [Airflow guide](../airflow/README-k3d.md)
+for the required keys and rollout steps.
