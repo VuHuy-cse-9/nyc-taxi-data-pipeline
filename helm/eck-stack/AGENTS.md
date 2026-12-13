@@ -1,7 +1,7 @@
 # Elastic logging stack on k3d
 
-This chart configures the ECK-managed Elasticsearch, Kibana, Filebeat, and
-Logstash deployment. Keep changes in `values-logging.yaml` and local templates;
+This chart configures the ECK-managed Elasticsearch, Kibana, and Filebeat
+deployment. Keep deployment settings in `values-logging.yaml` and local templates;
 the ECK operator and its CRDs live in `../eck-operator`.
 
 ## Local target
@@ -11,7 +11,8 @@ the ECK operator and its CRDs live in `../eck-operator`.
 - Elasticsearch uses one `local-path` PVC and is not highly available.
 - Kibana ingress: class `nginx`, `http://kibana.localhost:8080`.
 - Filebeat reads container stdout/stderr logs from all namespaces and sends
-  them to Logstash; Logstash writes `kubernetes-logs-YYYY.MM.dd` indices.
+  them directly to Elasticsearch in `kubernetes-logs-YYYY.MM.dd` indices.
+  The installer configures the `kubernetes-container-logs` ingest pipeline first.
 
 ## Deploy and verify
 
@@ -22,7 +23,7 @@ custom resources:
 kubectl config current-context
 kubectl get storageclass local-path
 bash helm/eck-stack/install.sh
-kubectl get elasticsearch,kibana,beats,logstash -n logging
+kubectl get elasticsearch,kibana,beats -n logging
 kubectl get pods,ingress -n logging
 ```
 

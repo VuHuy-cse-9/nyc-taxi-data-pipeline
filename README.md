@@ -457,15 +457,18 @@ Open [Grafana](http://grafana.localhost:8080) and run the Prometheus query `up` 
 
 ### Centralized logging with the Elastic Stack
 
-[![Kubernetes container logs flow through Filebeat, Logstash, and Elasticsearch to Kibana](assets/readme-diagrams/elastic-stack-logging.png)](assets/readme-diagrams/elastic-stack-logging.png)
+```mermaid
+flowchart LR
+    Logs[Kubernetes container logs] --> Filebeat
+    Filebeat --> Elasticsearch[Elasticsearch ingest pipeline]
+    Elasticsearch --> Kibana
+```
 
-[Editable draw.io diagram](assets/readme-diagrams/elastic-stack-logging.drawio)
-
-Elastic Cloud on Kubernetes (ECK) manages Filebeat, Logstash, Elasticsearch, and Kibana. Filebeat reads Kubernetes container logs across namespaces and adds pod, container, and namespace metadata. Logstash extracts log levels when present and indexes events in Elasticsearch as `kubernetes-logs-YYYY.MM.dd`. In Kibana, the **Application Services Logs** dashboard shows log volume, counts by namespace, recent messages, and errors. [Logging stack guide and dashboard](helm/eck-stack/README.md#application-services-logs-dashboard)
+Elastic Cloud on Kubernetes (ECK) manages Filebeat, Elasticsearch, and Kibana. Filebeat reads Kubernetes container logs across namespaces and sends them directly to Elasticsearch. The ingest pipeline adds missing Kubernetes metadata and extracts log levels before indexing events as `kubernetes-logs-YYYY.MM.dd`. In Kibana, the **Application Services Logs** dashboard shows log volume, counts by namespace, recent messages, and errors. [Logging stack guide and dashboard](helm/eck-stack/README.md#application-services-logs-dashboard)
 
 ```bash
 bash helm/eck-stack/install.sh
-kubectl get elasticsearch,kibana,beats,logstash -n logging
+kubectl get elasticsearch,kibana,beats -n logging
 kubectl get pods,ingress -n logging
 ```
 

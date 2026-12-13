@@ -1,26 +1,27 @@
-# ECK-managed Elasticsearch, Kibana, Filebeat, and Logstash.
-# Filebeat reads container logs from each node and sends them to Logstash.
+# ECK-managed Elasticsearch, Kibana, and Filebeat with direct log ingestion.
 
 eck-elasticsearch:
   enabled: true
   fullnameOverride: elasticsearch
   version: 9.5.6
+  volumeClaimDeletePolicy: DeleteOnScaledownOnly
   auth:
     roles:
-      - secretName: elk-stack-logstash-roles
+      - secretName: elk-stack-filebeat-roles
   extraObjects:
     - |
       apiVersion: v1
       kind: Secret
       metadata:
-        name: elk-stack-logstash-roles
+        name: elk-stack-filebeat-roles
       stringData:
         roles.yml: |-
-          eck_logstash_user_role:
-            cluster: [ "monitor", "manage_ilm", "read_ilm", "manage_logstash_pipelines", "manage_index_templates", "cluster:admin/ingest/pipeline/get" ]
+          # ECK 3.5 assigns this role to its generated Filebeat user on Elasticsearch 9.
+          eck_beat_es_filebeat_role_v77:
+            cluster: [ "monitor", "cluster:admin/ingest/pipeline/get" ]
             indices:
-              - names: [ "kubernetes-logs-*", "logstash", "logstash-*", "ecs-logstash", "ecs-logstash-*", "logs-*", "metrics-*", "synthetics-*", "traces-*" ]
-                privileges: [ "manage", "write", "create_index", "read", "view_index_metadata" ]
+              - names: [ "kubernetes-logs-*" ]
+                privileges: [ "auto_configure", "create_doc", "view_index_metadata" ]
   nodeSets:
     - name: default
       count: 1
@@ -89,6 +90,8 @@ eck-beats:
   enabled: true
   version: 9.5.6
   type: filebeat
+  elasticsearchRef:
+    name: elasticsearch
   daemonSet:
     podTemplate:
       spec:
@@ -110,8 +113,6 @@ eck-beats:
               - name: varlogpods
                 mountPath: /var/log/pods
                 readOnly: true
-              - name: beat-data
-                mountPath: /usr/share/filebeat/data
         volumes:
           - name: varlogcontainers
             hostPath:
@@ -121,8 +122,6 @@ eck-beats:
             hostPath:
               path: /var/log/pods
               type: Directory
-          - name: beat-data
-            emptyDir: {}
   config:
     filebeat.inputs:
       - type: filestream
@@ -138,9 +137,11 @@ eck-beats:
       - add_host_metadata: {}
       - add_kubernetes_metadata:
           host: ${NODE_NAME}
-    output.logstash:
-      hosts:
-        - logstash-ls-beats-ls-beats:5044
+    setup.ilm.enabled: false
+    setup.template.enabled: false
+    output.elasticsearch:
+      index: "kubernetes-logs-%{+yyyy.MM.dd}"
+      pipeline: kubernetes-container-logs
   serviceAccount:
     name: elk-stack-filebeat
   clusterRole:
@@ -166,70 +167,4 @@ eck-beats:
       apiGroup: rbac.authorization.k8s.io
 
 eck-logstash:
-  enabled: true
-  version: 9.5.6
-  fullnameOverride: logstash-ls-beats
-  count: 1
-  elasticsearchRefs:
-    - clusterName: eck
-      name: elasticsearch
-  podTemplate:
-    spec:
-      containers:
-        - name: logstash
-          env:
-            - name: LS_JAVA_OPTS
-              value: "-Xms512m -Xmx512m"
-          resources:
-            requests:
-              cpu: 500m
-              memory: 1Gi
-            limits:
-              cpu: 2
-              memory: 1536Mi
-  pipelines:
-    - pipeline.id: main
-      config.string: |
-        input {
-          beats {
-            port => 5044
-          }
-        }
-        filter {
-          grok {
-            match => {
-              "[log][file][path]" => "/var/log/containers/%{DATA:[kubernetes][pod][name]}_%{DATA:[kubernetes][namespace]}_%{DATA:[kubernetes][container][name]}-%{DATA:[container][id]}.log"
-            }
-          }
-          grok {
-            match => {
-              "message" => [
-                "(?i)(?:^|[[:space:]])level[=:][[:space:]]*\"?%{LOGLEVEL:[log][level]}",
-                "(?i)\\b%{LOGLEVEL:[log][level]}\\b"
-              ]
-            }
-            break_on_match => true
-          }
-        }
-        output {
-          elasticsearch {
-            hosts => [ "${ECK_ES_HOSTS}" ]
-            user => "${ECK_ES_USER}"
-            password => "${ECK_ES_PASSWORD}"
-            ssl_certificate_authorities => "${ECK_ES_SSL_CERTIFICATE_AUTHORITY}"
-            index => "kubernetes-logs-%{+YYYY.MM.dd}"
-            data_stream => false
-            ilm_enabled => false
-            manage_template => false
-          }
-        }
-  services:
-    - name: beats
-      service:
-        spec:
-          type: ClusterIP
-          ports:
-            - port: 5044
-              name: beats
-              protocol: TCP
-              targetPort: 5044
+  enabled: false

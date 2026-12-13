@@ -1,8 +1,10 @@
 # ECK managed logging stack
 
-This directory contains the vendored Elastic `eck-stack` chart and a values file for Elasticsearch, Kibana, Filebeat, and Logstash in the `logging` namespace. `../eck-operator` contains the ECK operator chart and CRDs required to manage these resources.
+This directory contains the vendored Elastic `eck-stack` chart and a values file for Elasticsearch, Kibana, and Filebeat in the `logging` namespace. `../eck-operator` contains the ECK operator chart and CRDs required to manage these resources.
 
-The values configure a single Elasticsearch node with a 10 Gi persistent volume, one Kibana instance, a Filebeat DaemonSet that reads node container logs, and Logstash to ingest Beats events into daily Elasticsearch indices. The Elasticsearch pod requests and limits 2 Gi of memory. This is a starting configuration; increase replicas and resources for production, and configure `vm.max_map_count=262144` on Kubernetes nodes before enabling memory mapping.
+The values configure a single Elasticsearch node with a 10 Gi persistent volume, one Kibana instance, and a Filebeat DaemonSet that writes node container logs directly to Elasticsearch. The Elasticsearch pod requests and limits 2 Gi of memory. Configure `vm.max_map_count=262144` on Kubernetes nodes before enabling memory mapping.
+
+The Elasticsearch claim is retained when you uninstall the Helm release. Reinstalling with the same namespace, Elasticsearch name, and node-set name reuses the existing indices and ingest pipeline. [ECK volume claim retention](https://www.elastic.co/docs/deploy-manage/deploy/cloud-on-k8s/volume-claim-templates)
 
 ## Install
 
@@ -54,9 +56,9 @@ Kibana and Elasticsearch use the ECK-generated self-signed certificate, so the b
 
 ## Collect Kubernetes container logs
 
-Filebeat runs as a DaemonSet, so each node reads its local `/var/log/containers/*.log` files. That path includes container stdout/stderr logs from pods in **all namespaces**; no namespace filter is configured. Filebeat enriches events with host and Kubernetes metadata, including pod and namespace, then sends them to Logstash. A cluster-wide read-only role lets Filebeat look up pod, namespace, and node metadata.
+Filebeat runs as a DaemonSet, so each node reads its local `/var/log/containers/*.log` files. That path includes container stdout/stderr logs from pods in **all namespaces**. Filebeat enriches events with host and Kubernetes metadata and keeps its read offsets on the node across pod restarts. A cluster-wide read-only role lets Filebeat look up pod, namespace, and node metadata.
 
-Logstash writes events to daily indices named `kubernetes-logs-YYYY.MM.dd`. The Elasticsearch role secret grants its associated Logstash user permission to create and write this custom index pattern. The output disables data streams, ILM, and automatic template management so the events remain in regular daily indices. In Kibana Discover, create or select a data view matching `kubernetes-logs-*` and use `@timestamp` as the time field.
+Filebeat sends events over TLS to daily indices named `kubernetes-logs-YYYY.MM.dd` using credentials and a CA managed by ECK. Its writer role is restricted to the log index pattern. `install.sh` installs the `kubernetes-container-logs` ingest pipeline before enabling Filebeat. This pipeline fills missing Kubernetes fields from the log filename and extracts `log.level` when present. After editing the pipeline definition, run `configure-ingest.sh` to apply it. In Kibana Discover, select `kubernetes-logs-*` with `@timestamp` as the time field.
 
 This collects container logs written to stdout and stderr. Applications that only write logs to files inside their containers need to emit logs to stdout/stderr or require a separate volume-based input.
 
