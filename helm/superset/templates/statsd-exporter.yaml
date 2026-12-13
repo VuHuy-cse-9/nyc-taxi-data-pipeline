@@ -59,9 +59,6 @@ metadata:
   labels:
     release: prometheus-stack
 spec:
-  namespaceSelector:
-    matchNames:
-      - superset
   selector:
     matchLabels:
       app.kubernetes.io/name: superset-statsd-exporter

@@ -2,7 +2,9 @@
 
 This chart deploys the Feast online API (`feast serve`, port 6566) and offline
 API (`feast serve_offline`, port 8815) from the same image. It creates a
-ClusterIP Service per API and an Ingress with a separate host for each. The
+ClusterIP Service per API. The offline Service exposes Arrow Flight gRPC
+on port 8815 and an HTTP API on port 8081. NGINX routes both protocols on
+the offline hostname. The
 chart can run `feast apply` as a pre-install/pre-upgrade hook to initialize the
 SQL registry before the APIs start.
 Online API Prometheus metrics are enabled by default on port 8000 at
@@ -64,9 +66,42 @@ In-cluster clients can use the Services directly:
 - Online: `http://feast-api-online.feature-serving-ns.svc.cluster.local:6566`
 - Offline: `feast-api-offline.feature-serving-ns.svc.cluster.local:8815`
 
-Ingress hosts route to the same backends for clients outside the cluster.
-For SDK clients, use the full `http://` URL for the online server and the
-offline host and port in the Feast remote offline-store configuration.
+The k3d ingress listens on host port 8080. On the k3d host, open
+`http://feast-online.localhost:8080/docs` for online Swagger and
+`http://feast-offline.localhost:8080/docs` for offline Swagger. Arrow Flight
+also uses `feast-offline.localhost:8080`. For clients on the LAN, configure DNS
+for the k3d host or pass LAN-specific names in `ingress.online.additionalHosts` and
+`ingress.offline.additionalHosts`. Include the corresponding `.localhost`
+names in each list to keep local access.
+
+To use the existing `.localhost.com` names, add DNS records or hosts-file
+entries on the client machine. Use the k3d host's LAN address from other
+machines. On the k3d host, the hosts-file entry is:
+
+```text
+127.0.0.1 feast-online.localhost.com feast-offline.localhost.com
+```
+
+Check the online API at `http://feast-online.localhost.com:8080/health`.
+For historical retrieval with the Feast SDK, set the remote offline store host to
+`feast-offline.localhost.com` and its port to `8080`. The offline server
+speaks Arrow Flight over plaintext gRPC in this profile.
+
+The offline Swagger UI runs `POST /get-historical-features`. Send a list of
+feature references and timestamped taxi entities:
+
+```json
+{
+  "features": ["taxi_zone_window_features:demand_per_zone"],
+  "entities": [
+    {
+      "pulocationid": 43,
+      "taxi_type": "green_taxi",
+      "event_timestamp": "2025-11-07T16:20:10Z"
+    }
+  ]
+}
+```
 
 The Airflow `feast_materialization_dag` runs `feast materialize-incremental`
 hourly. Its Kubernetes task pod uses the same Feast image and runtime Secret to
