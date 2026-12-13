@@ -17,7 +17,8 @@ kubectl config current-context
 kubectl get ingressclass nginx
 helm upgrade --install prometheus-stack prometheus-community/kube-prometheus-stack \
   --version 93.9.0 -n monitoring --create-namespace \
-  -f helm/kube-prometheus-stack/values.yaml --wait --timeout 15m
+  -f helm/kube-prometheus-stack/values.yaml \
+  -f helm/kube-prometheus-stack/values-grafana-persistence.yaml --wait --timeout 15m
 kubectl get pods,ingress,servicemonitors -n monitoring
 ```
 

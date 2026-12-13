@@ -58,7 +58,7 @@ The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/t
 Run commands from the repository root. The local deployment assumes an existing k3d cluster named `data-platform-cluster`, a `local-path` StorageClass, and host port `8080` routed to the shared NGINX controller. Use `kubectl` and Helm for Kubernetes releases and Docker Compose for the host dependencies. Keep credentials in local env files or Kubernetes Secrets.
 
 ```bash
-kubectl config use-context k3d-data-platform-cluster
+scripts/start-k3d-cluster.sh
 kubectl get nodes
 kubectl get storageclass local-path
 ```
@@ -72,7 +72,18 @@ kubectl get storageclass local-path
    kubectl get pods,svc -n nginx-ingress
    ```
 
-2. **Configure Harbor and image pulls.** For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images. Match the registry address across the mirror, Secrets, Jenkins settings, and image references.
+2. **Configure Harbor and image pulls.** Set `HARBOR_REGISTRY=192.168.1.7:5000` in the ignored root `.env`; `.env.example` documents the setting. For shell commands that use Harbor, load the environment with `set -a; source .env; set +a`. Jenkins derives the registry URL and project path from `HARBOR_REGISTRY`. For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images.
+
+   When Harbor's LAN IP changes, update `HARBOR_REGISTRY` in `.env`, load the environment in the current shell, and rekey existing pull Secrets from the Jenkins namespace:
+
+   ```bash
+   set -a
+   source .env
+   set +a
+   HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
+   ```
+
+   The Jenkins pipeline publishing settings and Jenkins agent image install use this setting. Other charts and manifests still containing literal registry addresses need to be migrated to the same variable as they are brought into this workflow.
 
    The Harbor hostname in [src/harbor/harbor.yml](src/harbor/harbor.yml) is `harbor.localhost` so Harbor generates matching UI and API URLs. After changing it, regenerate Harbor's Compose configuration from `src/harbor/installer` with `bash ./prepare`, then start the Compose stack, install the `harbor-proxy` bridge (which forwards to the host Compose port `5000`), and apply the ingress:
 
@@ -192,7 +203,13 @@ The Spark Master UI lists workers and applications. Open it locally with `kubect
 2. Prepare Airflow's registry pull Secret and credentials using the [Airflow k3d guide](helm/airflow/README-k3d.md). The existing `values-k3d.yaml` configures the DAG PVC; apply it to install or update Airflow. Keep real credentials out of tracked files.
 
    ```bash
+   set -a
+   source .env
+   set +a
    kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
+   kubectl -n airflow create configmap airflow-registry-config \
+     --from-literal="HARBOR_REGISTRY=${HARBOR_REGISTRY}" \
+     --dry-run=client -o yaml | kubectl apply -f -
    helm upgrade --install airflow helm/airflow -n airflow \
      -f helm/airflow/values-k3d.yaml --wait --timeout 15m
    kubectl get pods,ingress,pvc -n airflow
@@ -357,21 +374,32 @@ The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Pyt
 2. Install the controller with its metrics overlay after the Prometheus Operator CRDs are available.
 
    ```bash
+   set -a
+   source .env
+   set +a
    helm upgrade --install jenkins helm/jenkins -n jenkins --create-namespace \
      -f helm/jenkins/values-k3d.yaml \
+     --set-string "agent.image.registry=${HARBOR_REGISTRY}" \
+     --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_REGISTRY}" \
      -f src/observability/jenkins/values-prometheus.yaml \
      --wait --timeout 10m
    kubectl get pods,ingress,servicemonitors -n jenkins
    ```
 
-3. Store the GitHub and Harbor credentials in Jenkins. For a fresh controller, set the Jenkins API variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials) and run the job creation script with the Harbor address reachable from the build pods.
+3. Store the GitHub and Harbor credentials in Jenkins. Set `HARBOR_REGISTRY` in the ignored root `.env` (currently `192.168.1.7:5000`). For a fresh controller, set the Jenkins API variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials) and run the job creation script; it reads that registry value and derives the push URL and project path.
 
    ```bash
    export JENKINS_URL=http://jenkins.localhost:8080
-   export HARBOR_REGISTRY_URL=http://192.168.2.21:5000
-   export HARBOR_IMAGE=192.168.2.21:5000/nyc-data-platform
+   set -a
+   source .env
+   set +a
    bash src/jenkins/create-pipelines.sh
    ```
+
+   The custom Jenkins agent image also uses `HARBOR_REGISTRY` for its Harbor
+   tag and Kubernetes pull reference. When the registry address changes,
+   recreate each `harbor-image-pull` Secret using the new `--docker-server`
+   value; keep the Harbor username and password in your local environment.
 
 Configure multibranch jobs using the setup guide. For webhook-triggered single-branch builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. [Pipeline job setup](src/jenkins/SETUP.md#create-the-folder-properties-and-pipeline-jobs)
 
@@ -390,7 +418,7 @@ For Airflow batch tasks, set `BATCH_PROCESSOR_IMAGE` to the new versioned Harbor
 
 [Editable draw.io diagram](assets/readme-diagrams/prometheus-grafana-metrics.drawio)
 
-The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and Grafana in `monitoring`. The stack collects Kubernetes and node metrics. Prometheus discovers application endpoints through `ServiceMonitor` objects labeled `release: prometheus-stack`. The Jenkins overlay enables its metrics plugin. Feast metrics require deployment of the Feast API and its optional online ServiceMonitor with the same label.
+The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and Grafana in `monitoring`. The stack collects Kubernetes and node metrics. Prometheus discovers application endpoints through `ServiceMonitor` objects labeled `release: prometheus-stack`. The Jenkins overlay enables its metrics plugin. Feast metrics require deployment of the Feast API and its optional online ServiceMonitor with the same label. `src/observability/metrics` deploys a PostgreSQL exporter using the existing `datamart-postgres-auth` Secret, ServiceMonitors for datamart, Kafka, and Kafka Connect, and a small REST API exporter for the active Debezium worker in `debezium-ns`. CFK exposes Kafka and Kafka Connect JMX metrics on port 7778. The Debezium exporter reports connector and task states from the worker's Connect REST API.
 
 | Grafana dashboard | What it shows |
 | --- | --- |
@@ -400,21 +428,27 @@ The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and 
 | **Spark Cluster Overview** | Registered workers, running applications, JVM memory, and Spark Connect activity when the Spark overlay is enabled |
 | **Apache Superset Overview** | StatsD exporter health, received packets, and Superset metrics when its StatsD integration is enabled |
 | **Trino Overview** | Coordinator scrape health, query activity and rates, cluster memory reservation, and JVM heap |
+| **Datamart PostgreSQL Overview** | PostgreSQL availability, active connections, transaction rates, cache hit ratio, and row activity |
+| **Kafka Broker Overview** | Broker scrape status, active connections by listener, JVM heap, process CPU, and memory |
+| **Debezium Connect Overview** | Worker REST health, connector and task states, failed connectors, and task counts |
 
 Trino, Superset, and optional Feast metrics can also be queried in Grafana Explore.
 
-Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `admin-user` and `admin-password` before installation.
+Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `admin-user` and `admin-password` before installation. Grafana persistence uses the cluster's `local-path` StorageClass; check that it exists with `kubectl get storageclass local-path`. The override provisions a 5 GiB PVC and the chart mounts it at `/var/lib/grafana`, where Grafana keeps its database. Verify it after installation with `kubectl get pvc,pods -n monitoring`.
 
 ```bash
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm upgrade --install prometheus-stack prometheus-community/kube-prometheus-stack \
   --version 93.9.0 -n monitoring \
   -f helm/kube-prometheus-stack/values.yaml \
-  -f helm/kube-prometheus-stack/values-spark.yaml --wait --timeout 15m
+  -f helm/kube-prometheus-stack/values-spark.yaml \
+  -f helm/kube-prometheus-stack/values-grafana-persistence.yaml --wait --timeout 15m
 kubectl apply -k src/observability/grafana
 kubectl apply -k src/observability/grafana/jenkins
+kubectl apply -k src/observability/metrics
 kubectl get pods,ingress -n monitoring
 kubectl get servicemonitors -A -l release=prometheus-stack
+kubectl get pods,svc -n data-platform -l app.kubernetes.io/name=datamart-postgres-exporter
 ```
 
 The Spark overlay discovers the master, worker, and Connect driver pods in the `spark` namespace by their Spark Operator role labels. The Spark image includes the built-in Prometheus servlet configuration; the Connect driver mounts the same metrics file from a ConfigMap because the operator mounts its own Spark configuration over the image's `conf` directory. Superset does not expose a Prometheus endpoint directly; its `StatsdStatsLogger` sends metrics to `superset-statsd-exporter`, which Prometheus scrapes through a ServiceMonitor. Trino's chart enables a JMX exporter sidecar and coordinator ServiceMonitor, and the Grafana dashboard is provisioned with the rest of the observability dashboards.

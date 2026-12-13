@@ -1,0 +1,21 @@
+{
+  "id": null,
+  "uid": "kafka-broker-overview",
+  "title": "Kafka Broker Overview",
+  "tags": ["kafka", "confluent", "monitoring"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "editable": true,
+  "panels": [
+    {"id":1,"title":"Broker scrape status","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":0,"y":0},"targets":[{"refId":"A","expr":"max(up{job=\"kafka\"})","legendFormat":"Kafka broker"}],"fieldConfig":{"defaults":{"min":0,"max":1,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":2,"title":"Active broker connections","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":6,"y":0},"targets":[{"refId":"A","expr":"sum(kafka_server_socket_server_metrics_connection_count{job=\"kafka\"})","legendFormat":"connections"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":3,"title":"JVM heap used","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":0},"targets":[{"refId":"A","expr":"jvm_memory_bytes_used{job=\"kafka\",area=\"heap\"}","legendFormat":"used"},{"refId":"B","expr":"jvm_memory_bytes_max{job=\"kafka\",area=\"heap\"}","legendFormat":"max"}],"fieldConfig":{"defaults":{"min":0,"unit":"bytes"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":4,"title":"Connections by listener","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":5},"targets":[{"refId":"A","expr":"sum by (listener) (kafka_server_socket_server_metrics_connection_count{job=\"kafka\"})","legendFormat":"{{listener}}"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":5,"title":"Kafka network processor I/O ratio","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":8},"targets":[{"refId":"A","expr":"avg by (listener) (kafka_server_socket_server_metrics_io_ratio{job=\"kafka\"})","legendFormat":"{{listener}}"}],"fieldConfig":{"defaults":{"min":0,"max":1,"unit":"percentunit"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":6,"title":"Broker process CPU","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":13},"targets":[{"refId":"A","expr":"rate(process_cpu_seconds_total{job=\"kafka\"}[$__rate_interval])","legendFormat":"CPU cores"}],"fieldConfig":{"defaults":{"min":0,"unit":"cores"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":7,"title":"Broker resident memory","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":16},"targets":[{"refId":"A","expr":"process_resident_memory_bytes{job=\"kafka\"}","legendFormat":"resident memory"}],"fieldConfig":{"defaults":{"min":0,"unit":"bytes"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}}
+  ]
+}

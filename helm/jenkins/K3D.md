@@ -16,6 +16,8 @@ helm repo update jenkins
 helm pull jenkins/jenkins --version 5.13.3 --untar --untardir helm/
 ```
 
+Run the following from the repository root. Set `HARBOR_REGISTRY` in `.env`
+and load it into the shell with `set -a; source .env; set +a`.
 Push the custom agent image to Harbor before installing or upgrading Jenkins.
 The shared Harbor proxy and k3s registry mirror are configured in
 `helm/harbor-proxy/`:
@@ -23,11 +25,14 @@ The shared Harbor proxy and k3s registry mirror are configured in
 ```bash
 docker pull jenkins/jenkins:2.590
 docker pull docker:28.1.1-dind
-docker build -t nyc-data-platform/jenkins-k8s-agent:2.590 \
-  -f jenkins/k8s-agent/Dockerfile jenkins/k8s-agent
-docker tag nyc-data-platform/jenkins-k8s-agent:2.590 \
-  localhost:5000/nyc-data-platform/jenkins-k8s-agent:2.590
-docker push localhost:5000/nyc-data-platform/jenkins-k8s-agent:2.590
+set -a
+source .env
+set +a
+docker build -t "nyc-data-platform/jenkins-k8s-agent:2.590-helm" \
+  -f src/jenkins/k8s-agent/Dockerfile src/jenkins/k8s-agent
+docker tag nyc-data-platform/jenkins-k8s-agent:2.590-helm \
+  "${HARBOR_IMAGE}/jenkins-k8s-agent:2.590-helm"
+docker push "${HARBOR_IMAGE}/jenkins-k8s-agent:2.590-helm"
 ```
 
 Install the shared proxy before configuring the k3s registry mirror:
@@ -38,18 +43,33 @@ helm upgrade --install harbor-proxy ./helm/harbor-proxy \
 ```
 
 Copy `helm/harbor-proxy/registries-k3d.yaml` into each k3d node at
-`/etc/rancher/k3s/registries.yaml`, then restart that node. The file routes
-image pulls for `192.168.2.21:5000` through the shared proxy NodePort. Harbor
-must be reachable from the host at that LAN IP; update both files if the IP or
-k3d node address changes.
+`/etc/rancher/k3s/registries.yaml`, then restart that node. The mirror endpoint
+uses the Docker network gateway, while the Harbor hostname in image references
+and pull Secrets comes from `HARBOR_REGISTRY`. Keep those pull Secrets keyed to
+the same registry address.
+
+When the registry IP changes, update `HARBOR_REGISTRY` in the root `.env`, then
+rekey the existing pull Secrets using the one in `jenkins` as the source:
+
+```bash
+set -a
+source .env
+set +a
+HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
+```
 
 Install or update the release:
 
 ```bash
+set -a
+source .env
+set +a
 helm upgrade --install jenkins ./helm/jenkins \
   --namespace jenkins \
   --create-namespace \
   --values helm/jenkins/values-k3d.yaml \
+  --set-string "agent.image.registry=${HARBOR_REGISTRY}" \
+  --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_REGISTRY}" \
   --wait --timeout 10m
 ```
 

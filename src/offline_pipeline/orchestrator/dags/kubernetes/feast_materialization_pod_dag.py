@@ -1,11 +1,15 @@
 from datetime import datetime
+import os
 
 from airflow import DAG
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
 from kubernetes.client import models as k8s
 
 
-IMAGE = "192.168.2.21:5000/nyc-data-platform/development-feature-store:dev"
+HARBOR_REGISTRY = os.environ.get("HARBOR_REGISTRY")
+if not HARBOR_REGISTRY:
+    raise ValueError("HARBOR_REGISTRY must be set in the Airflow environment")
+IMAGE = f"{HARBOR_REGISTRY}/nyc-data-platform/development-feature-store:dev"
 PULL_SECRET = "harbor-image-pull"
 RUNTIME_SECRET = "feast-runtime-credentials"
 

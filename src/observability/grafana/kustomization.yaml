@@ -5,6 +5,9 @@ resources:
   - spark
   - superset
   - trino
+  - postgres
+  - kafka
+  - debezium
 configMapGenerator:
   - name: nginx-ingress-dashboard
     files:

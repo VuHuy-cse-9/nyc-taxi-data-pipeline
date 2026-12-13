@@ -11,6 +11,11 @@ multiNamespaceMode: false
 imagePullSecrets:
   - name: harbor-image-pull
 
+# Used by DAG definitions to construct private Harbor image references.
+extraEnvFrom: |
+  - configMapRef:
+      name: airflow-registry-config
+
 ingress:
   apiServer:
     enabled: true

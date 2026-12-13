@@ -148,8 +148,9 @@ The default folder properties are:
 | `GITHUB_CREDENTIALS_ID` | `github-dataplatform-personal-access-token` |
 | `GITHUB_BRANCH` | `dev` (used by the retained single-branch jobs) |
 | `HARBOR_CREDENTIALS_ID` | `nyc-data-platform-harbor-access-token` |
-| `HARBOR_REGISTRY_URL` | `http://192.168.2.21:5000` |
-| `HARBOR_IMAGE` | `192.168.2.21:5000/nyc-data-platform` |
+| `HARBOR_REGISTRY` | `192.168.1.7:5000` from the root `.env` |
+| `HARBOR_REGISTRY_URL` | Derived as `http://${HARBOR_REGISTRY}` |
+| `HARBOR_IMAGE` | Derived as `${HARBOR_REGISTRY}/nyc-data-platform` |
 
 Each module Jenkinsfile enables `withFolderProperties()` and reads these values
 from `env`. Branch-aware jobs override `GITHUB_BRANCH` with `BRANCH_NAME` when
@@ -169,8 +170,9 @@ running the script. For example:
 export GITHUB_CREDENTIALS_ID='github-dataplatform-personal-access-token'
 export GITHUB_BRANCH='dev'
 export HARBOR_CREDENTIALS_ID='nyc-data-platform-harbor-access-token'
-export HARBOR_REGISTRY_URL='http://192.168.2.21:5000'
-export HARBOR_IMAGE='192.168.2.21:5000/nyc-data-platform'
+set -a
+source .env
+set +a
 ```
 
 Set the Jenkins API connection values in the current shell, then run the script

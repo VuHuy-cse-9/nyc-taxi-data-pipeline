@@ -13,8 +13,8 @@ the cluster-specific workflow is in `README-k3d.md`.
   `http://airflow.localhost:8080`.
 - Task pods need `harbor-image-pull` in `airflow` and Airflow Variables for
   Harbor image, Spark Connect, MinIO, Hive Metastore, and datamart endpoints.
-  Use host-reachable addresses such as `192.168.2.21`; Compose service DNS is
-  unavailable to Kubernetes pods.
+  Use `HARBOR_REGISTRY` from the root `.env` for Harbor image references;
+  Compose service DNS is unavailable to Kubernetes pods.
 
 ## Deploy and inspect
 

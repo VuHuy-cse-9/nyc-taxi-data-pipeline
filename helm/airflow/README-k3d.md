@@ -17,11 +17,14 @@ variants launch batch work in the Harbor batch-processor image with
   `/opt/airflow/dags`. Jenkins DAG-sync agents mount the same PVC in the
   `airflow` namespace; see [`DAG_SYNC.md`](../../DAG_SYNC.md).
 - Create a registry pull secret named `harbor-image-pull` in the `airflow`
-  namespace. This matches the Harbor endpoint used by the Jenkins k3d setup:
-  `192.168.2.21:5000`. The same secret is used by batch task pods.
+  namespace, keyed to `HARBOR_REGISTRY` in the root `.env`. The same secret is
+  used by batch task pods.
+- The Feast materialization DAG reads `HARBOR_REGISTRY` from the
+  `airflow-registry-config` ConfigMap. Create or refresh this ConfigMap from
+  the root `.env` before upgrading the Airflow release.
 - Set Airflow Variables for the cross-stack endpoints and credentials:
   `BATCH_PROCESSOR_IMAGE` (for example
-  `192.168.2.21:5000/nyc-data-platform/offline-batch-processor:1.42`),
+  `${HARBOR_REGISTRY}/nyc-data-platform/offline-batch-processor:1.42`),
   `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `SPARK_REMOTE`,
   `DATAMART_ENDPOINT`, `DATAMART_PORT`, `DATAMART_DB`, `DATAMART_USER`,
   `DATAMART_PASSWORD`, and `DASHBOARD_TABLE`. Set `SPARK_REMOTE` to
@@ -73,6 +76,12 @@ production HA database.
 Install/update into the `airflow` namespace with:
 
 ```bash
+set -a
+source .env
+set +a
+kubectl -n airflow create configmap airflow-registry-config \
+  --from-literal="HARBOR_REGISTRY=${HARBOR_REGISTRY}" \
+  --dry-run=client -o yaml | kubectl apply -f -
 helm upgrade --install airflow ./helm/airflow \
   --namespace airflow --create-namespace \
   --values ./helm/airflow/values-k3d.yaml
@@ -86,9 +95,12 @@ Example Harbor pull-secret setup (use your Harbor account; keep its password out
 of this repository):
 
 ```bash
+set -a
+source .env
+set +a
 kubectl create namespace airflow --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n airflow create secret docker-registry harbor-image-pull \
-  --docker-server=192.168.2.21:5000 \
+  --docker-server="${HARBOR_REGISTRY}" \
   --docker-username=YOUR_HARBOR_USERNAME \
   --docker-password=YOUR_HARBOR_PASSWORD
 ```
