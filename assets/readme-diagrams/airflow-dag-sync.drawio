@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="Electron">
+  <diagram id="airflow-dag-sync" name="Airflow DAG sync">
+    <mxGraphModel grid="1" gridSize="10" page="0" background="#ffffff">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="How Jenkins publishes Airflow DAGs" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;align=left;fontSize=28;fontStyle=1;fontColor=#17283f;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="840" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="trigger" value="A push to dev triggers the Jenkins DAG sync job." style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;align=left;fontSize=17;fontColor=#43556b;" vertex="1" parent="1">
+          <mxGeometry x="0" y="40" width="840" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="namespace" value="" style="rounded=1;arcSize=8;strokeColor=none;fillColor=#f2f6fa;" vertex="1" parent="1">
+          <mxGeometry x="0" y="84" width="840" height="278" as="geometry" />
+        </mxCell>
+        <mxCell id="namespace-label" value="Kubernetes namespace · orchestrator-ns" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;align=left;fontSize=16;fontStyle=1;fontColor=#285b8d;" vertex="1" parent="1">
+          <mxGeometry x="16" y="94" width="780" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="agent" value="&lt;b&gt;Jenkins agent pod&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#43556b&quot;&gt;Checks out the Git commit&lt;br&gt;and validates DAG syntax&lt;/span&gt;" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="16" y="174" width="202" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="pvc" value="" style="rounded=1;arcSize=9;strokeColor=#b4cadd;fillColor=#e4eff9;" vertex="1" parent="1">
+          <mxGeometry x="263" y="130" width="314" height="216" as="geometry" />
+        </mxCell>
+        <mxCell id="pvc-label" value="&lt;b&gt;Shared volume · airflow-dags&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#43556b&quot;&gt;Mounted at /opt/airflow/dags&lt;/span&gt;" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;align=center;fontSize=18;fontColor=#17283f;" vertex="1" parent="1">
+          <mxGeometry x="269" y="137" width="302" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="release" value="&lt;b&gt;releases/&amp;lt;git-sha&amp;gt;/&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#43556b&quot;&gt;Complete copy of the DAG files&lt;/span&gt;" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="282" y="194" width="276" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="current" value="&lt;b&gt;current&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#43556b&quot;&gt;Link to the published release&lt;/span&gt;" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="282" y="274" width="276" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="processor" value="&lt;b&gt;Airflow DAG processor&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#43556b&quot;&gt;Reads current on its next scan&lt;/span&gt;" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="622" y="254" width="202" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="copy" style="endArrow=block;endFill=1;endSize=6;strokeColor=#285b8d;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="agent" target="release">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="points-to" style="endArrow=block;endFill=1;endSize=6;strokeColor=#285b8d;strokeWidth=1.6;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="current" target="release">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="scan" style="endArrow=block;endFill=1;endSize=6;strokeColor=#285b8d;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="current" target="processor">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

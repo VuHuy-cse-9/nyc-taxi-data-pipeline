@@ -5,8 +5,10 @@ The NYC Taxi Data Platform demonstrates how a technology company can help a New 
 ## Contents
 
 - [Business Problem](#business-problem)
+- [Usage](#usage)
 - [Architecture](#architecture)
 - [Kubernetes setup](#kubernetes-setup)
+  - [Infisical secret management](#infisical-secret-management)
 - [Offline pipeline](#offline-pipeline)
   - [Airflow DAG flow](#airflow-dag-flow)
   - [Spark cluster](#spark-cluster)
@@ -18,10 +20,8 @@ The NYC Taxi Data Platform demonstrates how a technology company can help a New 
 - [Analytics and feature serving](#analytics-and-feature-serving)
   - [Superset dashboards and SQL Lab](#superset-dashboards-and-sql-lab)
   - [Feast feature store](#feast-feature-store)
-  - [Deploy Feast on k3d](#deploy-feast-on-k3d)
 - [Jenkins - CI/CD pipeline](#jenkins---cicd-pipeline)
-  - [Build, test, and publish images](#build-test-and-publish-images)
-  - [Kubernetes deployments](#kubernetes-deployments)
+  - [How Airflow DAG sync works](#how-airflow-dag-sync-works)
 - [Monitoring and logging](#monitoring-and-logging)
   - [Metrics with Prometheus and Grafana](#metrics-with-prometheus-and-grafana)
   - [Centralized logging with the Elastic Stack](#centralized-logging-with-the-elastic-stack)
@@ -30,7 +30,7 @@ The NYC Taxi Data Platform demonstrates how a technology company can help a New 
 
 ![NYC Taxi Data Platform architecture showing Kubernetes workloads and Docker Compose dependencies](assets/architecture.png)
 
-[Editable draw.io diagram](assets/architecture.drawio) · [C4 context, container, and component views](assets/architecture/README.md)
+[Editable draw.io diagram](assets/architecture.drawio) · [Earlier Compose architecture and C4 views](assets/architecture/README.md)
 
 
 ## Business Problem
@@ -43,7 +43,7 @@ Our role as the technology provider is to standardize the trip data and give the
 | --- | --- |
 | **Operations dashboards** | Operations teams use monthly trip counts and reported revenue to compare performance by service and pickup zone. Near-real-time views show where trip activity is changing during the day. |
 | **Self-service SQL** | Product owners and analysts use SQL Lab to investigate changes in dashboard metrics, answer follow-up questions, and explore trip-level data. |
-| **Feature APIs** | Data scientists retrieve historical features as of each observation time for analysis and model training. Applications retrieve the latest available features by pickup zone and service for rules such as flagging unusually high demand, or for machine learning use cases such as ride demand forecasting. |
+| **Feature APIs** | Data scientists retrieve historical features as of each observation time for analysis and model training. Applications retrieve the latest available features by pickup zone and service for application rules such as flagging unusually high demand and for model inference. |
 
 The demo uses public NYC Taxi and Limousine Commission (TLC) trip records for monthly reporting and simulated partner feeds for streaming analytics and feature serving.
 
@@ -52,6 +52,41 @@ The demo uses public NYC Taxi and Limousine Commission (TLC) trip records for mo
 [Editable draw.io diagram](assets/readme-diagrams/business-system-context.drawio)
 
 <!-- The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB. -->
+
+## Usage
+
+The platform provides two services for customer teams. Superset supports operational reporting and self-service SQL. The Feast APIs give data scientists and ML engineers access to historical features for training and latest features for inference. The batch and streaming pipelines supply the data and features behind these services.
+
+### Superset · dashboards and SQL
+
+The Superset home page lists the operations dashboard and live feature charts. The walkthrough shows how users move between the dashboard and SQL Lab.
+
+<details>
+<summary>Superset home page</summary>
+
+[![Superset home page listing the NYC Taxi dashboard and live feature charts](assets/images/superset/superset-mainpage.png)](assets/images/superset/superset-mainpage.png)
+
+</details>
+
+<video src="assets/images/superset/superset-demo.mp4" controls width="720"></video>
+
+Product owners use the monthly dashboard to compare trip counts, reported revenue, fares, and pickup-zone activity across taxi services. Near-real-time charts help them follow current trip activity between monthly reports.
+
+[![Superset dashboard showing taxi operations metrics](assets/images/superset/superset-dashboard.png)](assets/images/superset/superset-dashboard.png)
+
+Data analysts use SQL Lab to investigate dashboard trends, answer follow-up questions, and explore the datasets behind the metrics. They use Trino to query dashboard aggregates in the PostgreSQL-backed datamart and explore the lakehouse catalogs.
+
+[![Superset SQL Lab for querying the taxi data platform](assets/images/superset/superset-sqllab.png)](assets/images/superset/superset-sqllab.png)
+
+### Feast API · features for data science and ML
+
+The Feast Online API serves the latest materialized features by pickup zone and taxi type for inference and application rules. The Feast Offline API provides point-in-time historical features for analysis and model training. In Kubernetes, the Online API uses HTTP/JSON, and the Offline API supports Arrow Flight over gRPC and HTTP. Both HTTP APIs expose Swagger documentation.
+
+![Feast Online API Swagger page with online feature retrieval endpoints](assets/images/feast-api/feast-online-swagger.png)
+
+![Feast Offline API Swagger page showing the historical feature request and example entity timestamps](assets/images/feast-api/feast-offline-swagger.png)
+
+See the [Feast feature store guide](src/development/feature_store/README.md) for setup and client usage details.
 
 ## Kubernetes setup
 
@@ -62,6 +97,16 @@ Start with the [Kubernetes setup guide](assets/docs/SETUP.md) for tool versions,
 1. Create the k3d cluster, install NGINX Ingress, connect Harbor, and configure Infisical to sync image-pull credentials. [Cluster and platform setup](assets/docs/SETUP.md#1-create-the-k3d-cluster)
 2. Build and push the pipeline images to Harbor, deploy the offline and online workloads, and verify batch and streaming output. [Pipeline setup](assets/docs/PIPELINES.md)
 3. Deploy Trino, Superset, and Feast, then add monitoring, logging, and Jenkins CI/CD. [Analytics and operations setup](assets/docs/SERVICES.md)
+
+### Infisical secret management
+
+[Infisical](http://infisical.localhost:8080) stores shared deployment credentials for Harbor image pulls and service access to MinIO and the PostgreSQL datamart. The Infisical Secrets Operator authenticates with project-scoped machine identities and reconciles `InfisicalStaticSecret` resources into Kubernetes Secrets in the consuming namespaces. Workloads such as Spark, Trino, Airflow, and Kafka Connect use those Secrets at runtime.
+
+[![Infisical Development environment showing storage and datamart secret keys with their values masked](assets/images/infiscal/secret-key-page.png)](assets/images/infiscal/secret-key-page.png)
+
+[![Infisical project access control showing machine identities for Airflow, Kafka Connect, Spark, and Trino](assets/images/infiscal/machine-identity-page.png)](assets/images/infiscal/machine-identity-page.png)
+
+Follow the Kubernetes setup guide to bootstrap Infisical, configure Universal Auth, and sync Harbor image-pull credentials. [Infisical setup](assets/docs/SETUP.md#3-set-up-infisical) · [Infisical chart and operator](helm/infisical/README-k3d.md)
 
 ## Offline pipeline
 
@@ -75,6 +120,8 @@ The three monthly source DAGs ingest NYC TLC trip files and publish reusable rid
 
 [Editable draw.io diagram](assets/readme-diagrams/airflow-dag-flow.drawio)
 
+[![Airflow DAG list showing the taxi source, dashboard, and Feast materialization workflows](assets/images/offline-pipeline/airflow-dags.png)](assets/images/offline-pipeline/airflow-dags.png)
+
 #### Source DAG example · Green Taxi
 
 Each source DAG follows the same sequence. Airflow checks the monthly source file, then a Kubernetes task pod downloads it and uploads the raw Parquet file to MinIO. Preprocessing and validation task pods submit their work through Spark Connect. Both stages write Parquet datasets to the `data-warehouse` bucket.
@@ -85,13 +132,29 @@ Each source DAG follows the same sequence. Airflow checks the monthly source fil
 
 Each MinIO path shown is under the `nyc_taxi_dataset/` prefix in its bucket. For this example, the preprocessed Spark output is under `preprocessed_parquet_green_taxi/11_2025/` and the validated Spark output is under `validated_green_taxi/11_2025.parquet/`.
 
-#### Datamart use case · Team A dashboard
+<details>
+<summary>Green Taxi workflow and NYC TLC source data</summary>
+
+[![Airflow graph for the Green Taxi batch DAG](assets/images/offline-pipeline/airflow-green-taxi-dag.png)](assets/images/offline-pipeline/airflow-green-taxi-dag.png)
+
+[![NYC TLC trip record download page with monthly Parquet files](assets/images/offline-pipeline/nyc-taxi-data-website.png)](assets/images/offline-pipeline/nyc-taxi-data-website.png)
+
+</details>
+
+### Datamart use case · Team A dashboard
 
 Team A needs monthly dashboard metrics by taxi type and pickup zone. Its `team_a_dashboard_k8s_dag` runs monthly and uses one sensor per source DAG to wait for successful validation for the same reporting month. The partition task prepares PostgreSQL independently. Once the three sensors and the partition task succeed, Spark reads the validated Parquet, aligns the fields used in the dashboard, and aggregates trip counts, revenue, average fare, distance, and duration.
 
 [![Three same-month validation sensors and PostgreSQL partition preparation gate the Spark aggregation for the Team A dashboard](assets/readme-diagrams/team-a-dashboard-dag.png)](assets/readme-diagrams/team-a-dashboard-dag.png)
 
 [Editable draw.io diagram](assets/readme-diagrams/team-a-dashboard-dag.drawio)
+
+<details>
+<summary>Team A dashboard DAG in Airflow</summary>
+
+[![Airflow graph showing source sensors, partition creation, and Team A metric aggregation](assets/images/offline-pipeline/airflow-dashboard-dag.png)](assets/images/offline-pipeline/airflow-dashboard-dag.png)
+
+</details>
 
 The datamart stores one aggregate row per reporting month, taxi type, and pickup zone. Other teams can build their own datamart DAGs from the same validated trip datasets. [Kubernetes DAGs](src/offline_pipeline/orchestrator/dags/kubernetes)
 
@@ -117,11 +180,11 @@ Follow the [offline deployment guide](assets/docs/PIPELINES.md#4-deploy-the-offl
 
 ### Streaming overview
 
-[![Taxi database changes pass through Debezium, Kafka, and Flink to PostgreSQL for live analytics and forecast serving](assets/readme-diagrams/streaming-overview.png)](assets/readme-diagrams/streaming-overview.png)
+[![Taxi database changes pass through Debezium, Kafka, and Flink, and the computed features are written to PostgreSQL](assets/readme-diagrams/streaming-overview.png)](assets/readme-diagrams/streaming-overview.png)
 
 [Editable draw.io diagram](assets/readme-diagrams/streaming-overview.drawio)
 
-The streaming pipeline turns changes in customer databases into demand, fleet mix, vehicle flow, and speed metrics. Superset queries the PostgreSQL datamart for its live feature charts. For inference, Feast materializes features from PostgreSQL into Redis, and the ride forecast API requests the latest values through the Feast Online API. [Feast feature store](#feast-feature-store)
+The streaming pipeline turns changes in customer databases into demand, fleet mix, vehicle flow, and speed metrics. Superset queries the PostgreSQL datamart through Trino for its live feature charts. Feast queries the datamart through Trino and materializes the latest features into Redis for the Feast Online API. [Feast feature store](#feast-feature-store)
 
 ### Data sources and CDC
 
@@ -134,6 +197,17 @@ The demo simulates three customer companies. Each generator represents a company
 - **PostgreSQL** enables `wal_level=logical`. Debezium uses `pgoutput`, the `debezium_green_taxi` replication slot, and a filtered publication for `public.green_taxi`.
 - **MongoDB** runs a single-member replica set named `rs0`. It advertises `K8S_SOURCE_DB_HOST` so the source connector can open a change stream for `datasource3.fhvhv_taxi` from Kubernetes. A one-shot Compose service registers both source connectors through the Connect REST API. [Debezium deployment guide](helm/debezium/README.md)
 - **Cassandra** enables `cdc_enabled: true` on the node and `cdc=true` on the Yellow Taxi table. The dashed arrow shows the file access the standalone connector needs for ongoing capture. The checked-in Compose file shares Cassandra's network namespace with the connector and mounts `cassandra_data` only on the database service, so the connector needs a shared mount to read the CDC files. [Source Compose configuration](local/docker-compose.source.yaml)
+
+Use [Confluent Control Center](http://control-center.localhost:8080) to check broker and connector status and inspect the raw and clean taxi topics.
+
+<details>
+<summary>Confluent Control Center</summary>
+
+[![Confluent Control Center overview showing broker, topic, and Connect status](assets/images/confluent/mainpage.png)](assets/images/confluent/mainpage.png)
+
+[![Confluent topic list filtered to raw and clean taxi topics](assets/images/confluent/topic_page.png)](assets/images/confluent/topic_page.png)
+
+</details>
 
 ### Flink jobs
 
@@ -163,185 +237,93 @@ Follow the [online deployment guide](assets/docs/PIPELINES.md#5-deploy-the-onlin
 
 ### Superset dashboards and SQL Lab
 
-Product owners use the **NYC Taxi Monthly Operations** dashboard to track trips, revenue, fares, and pickup-zone activity by month and taxi type. Data analysts use **SQL Lab** to write queries against **NYC Taxi Datamart** or select **Trino Query Engine** to explore the `datamart`, `dwh`, `silver`, and `cassandra` catalogs.
+Product owners use the **NYC Taxi Monthly Operations** dashboard to track trips, revenue, fares, and pickup-zone activity by month and taxi type. Data analysts use **SQL Lab** with the **Trino Query Engine** connection to explore the `datamart`, `dwh`, and `silver` catalogs.
 
-[![Superset dashboard and SQL Lab connections to PostgreSQL and Trino, with the catalogs exposed through Trino](assets/readme-diagrams/superset-sql-lab.png)](assets/readme-diagrams/superset-sql-lab.png)
+[![Superset dashboards and SQL Lab query the PostgreSQL datamart and other data sources through Trino](assets/readme-diagrams/superset-sql-lab.png)](assets/readme-diagrams/superset-sql-lab.png)
 
 [Editable draw.io diagram](assets/readme-diagrams/superset-sql-lab.drawio)
 
-Airflow's monthly dashboard DAG writes the aggregates used by the dashboard. Superset connects directly to the datamart for those charts and keeps its own users, dashboards, and connection settings in a separate metadata PostgreSQL database.
-
-Prepare Hive Metastore, Trino catalogs, Superset image, and required Secrets, then deploy in this order. [Hive Metastore k3d guide](helm/hive-metastore/README.md) · [Trino k3d guide](helm/trino/README.md) · [Superset k3d guide](helm/superset/README.md)
-
-```bash
-./helm/hive-metastore/create-secrets.sh computing-ns
-helm upgrade --install hive-metastore helm/hive-metastore \
-  -n computing-ns -f helm/hive-metastore/values-k3d.yaml \
-  --wait --timeout 10m
-helm upgrade --install trino helm/trino -n computing-ns --create-namespace \
-  -f helm/trino/values-k3d.yaml --wait --timeout 15m
-helm upgrade --install superset helm/superset -n dashboard-ns --create-namespace \
-  -f helm/superset/values-k3d.yaml --no-hooks --wait --timeout 15m
-kubectl exec -n computing-ns deploy/trino-coordinator -- trino --execute 'SHOW CATALOGS'
-kubectl get pods,ingress -n dashboard-ns
-```
+Airflow's monthly dashboard DAG writes the aggregates used by the dashboard. Superset queries the dashboard aggregates through Trino’s `datamart` catalog and keeps its own users, dashboards, and connection settings in a separate metadata PostgreSQL database.
 
 Open [Superset](http://superset.localhost:8080) for the dashboard and SQL Lab, or use the [Trino UI](http://trino.localhost:8080) to inspect queries.
 
 ### Feast feature store
 
-Feast serves the same feature definitions for training and inference. The offline source is `datamart.public.online_feature` queried through Trino; its PostgreSQL-backed `datamart` catalog exposes the table filled by the Kafka Connect sink with Flink's windowed demand, fleet, flow, and trip-speed aggregates. Feast uses `window_end` as the feature event timestamp and keys features by pickup zone (`pulocationid`) and `taxi_type`.
+Flink computes taxi features and writes them to the PostgreSQL datamart through Kafka Connect. Feast reads those features through Trino and uses the same feature definitions for training and inference.
 
-```mermaid
-flowchart TD
-    Flink["Flink windowed features"] -->|"Kafka online-feature topic and JDBC sink"| History["PostgreSQL datamart · public.online_feature"]
-    Trino["Trino · datamart catalog"] --> History
-    Scheduler["Airflow · feast_materialization_dag"] -->|"Every minute in the Compose setup"| Materialize["Feast · materialize-incremental"]
-    History -->|"Read new feature rows"| Materialize
-    Materialize -->|"Update latest features by zone and taxi type"| Redis["Redis online store"]
+![Feast retrieves historical features through Trino for training and serves the latest features from Redis for inference](assets/readme-diagrams/feast-feature-store.png)
 
-    Scientist["Data scientist · training notebook"] -->|"Entities and observation timestamps"| Offline["Feast Offline API · Arrow Flight"]
-    Offline -->|"Point-in-time query"| Trino
-    Offline -->|"Historical feature dataset"| Scientist
-
-    Serving["Ride forecast API · model inference"] -->|"Pickup zone and taxi type"| Online["Feast Online API · HTTP"]
-    Online -->|"Look up latest materialized features"| Redis
-    Online -->|"Feature values for inference"| Serving
-```
-[![Feast reads historical features from PostgreSQL for training and materializes the latest features to Redis for inference](assets/readme-diagrams/feast-feature-store.png)](assets/readme-diagrams/feast-feature-store.png)
-
-[Editable draw.io diagram](assets/readme-diagrams/feast-feature-store.drawio)
-
-- **Training** uses `get_historical_features` via the Offline API on port `8815`. Feast retrieves features available at each observation timestamp so the training notebook can build a point-in-time dataset. [Taxi demand training notebook](src/development/notebooks/taxi_demand_training.ipynb)
-- **Inference** uses `get_online_features` via the Online API on port `6566`. The forecast service retrieves the latest materialized features for a pickup zone and taxi type from Redis. [Ride forecast API](src/development/ride_forcaster_app/README.md)
-- **Materialization** runs `feast materialize-incremental` hourly in `feast_materialization_dag`. On k3d, Airflow launches a `KubernetesPodOperator` task with the Feast image from Harbor. In Compose, it uses `DockerOperator`. Scheduled runs use the data interval end as the cutoff. The first incremental run can look back up to the feature view's 365-day TTL. Later runs resume from the last materialized position recorded in the Feast registry. [Compose feature store setup](src/development/feature_store/README.md)
-
-### Deploy Feast on k3d
-
-Start with the datamart PostgreSQL service and the initialized `public.online_feature` table. Install persistent Redis in `feature-serving-ns` and create the Airflow namespace if needed. The sync script reads `datamart-postgres-auth` and creates `feast-runtime-credentials` in both namespaces.
-
-```bash
-helm upgrade --install feast-redis helm/redis -n feature-serving-ns \
-  --create-namespace --wait --timeout 5m
-kubectl create namespace orchestrator-ns --dry-run=client -o yaml | kubectl apply -f -
-python3 helm/feast-api/scripts/sync-runtime-secret.py
-```
-
-Create `harbor-image-pull` in both namespaces. Deploy the APIs through the [Jenkins Feast job](#kubernetes-deployments) or install them manually with the k3d profile. For a manual install, confirm the configured image exists in Harbor and override `image.repository` and `image.tag` if needed. The profile runs `feast apply` before installing or upgrading the APIs to register the feature definitions in PostgreSQL. [Redis chart](helm/redis/README.md) · [Feast API chart](helm/feast-api/README.md)
-
-```bash
-helm upgrade --install feast-api helm/feast-api -n feature-serving-ns \
-  -f helm/feast-api/values-k3d.yaml --wait --timeout 10m
-kubectl get pods,svc,ingress -n feature-serving-ns
-```
-
-Enable `feast_materialization_dag` in Airflow and verify a successful run after Flink has written feature rows to the datamart. The APIs and new materialization pods pull the shared Harbor `:dev` tag. If you configure a custom image for the APIs, use the same image in the Kubernetes materialization DAG and publish the DAG update through [DAG_SYNC.md](DAG_SYNC.md). To load historical rows older than the feature view TTL, follow the chart guide's one-time materialization instructions. [Kubernetes materialization DAG](src/offline_pipeline/orchestrator/dags/kubernetes/feast_materialization_pod_dag.py) · [Feast API chart](helm/feast-api/README.md)
+- **Training.** The Feast Offline API retrieves features as of each observation timestamp, so the training notebook uses only data available at that time.
+- **Inference.** An hourly Airflow job loads the latest features into Redis. The Feast Online API looks them up by pickup zone and taxi type.
 
 ## Jenkins - CI/CD pipeline
 
-### Build, test, and publish images
+A GitHub push can trigger Jenkins to check the changes and prepare an update for Airflow, Spark, or Flink.
 
-The Jenkins controller runs on Kubernetes at [jenkins.localhost:8080](http://jenkins.localhost:8080). The Kubernetes plugin launches temporary `build-agent-group` pods with Python, uv, and a Docker-in-Docker sidecar. The `nyc-data-platform` folder supports single-branch jobs that default to `dev` and optional multibranch jobs that discover `main` and `dev` when the module's `Jenkinsfile` exists. Each job runs the checks in that file and publishes images to Harbor. Tags use the job's build number, such as `1.42` for a single-branch job or `1.42-dev` for a multibranch `dev` build.
+![Three Jenkins workflows after a GitHub push. Airflow validates and syncs DAG files, Spark tests and publishes the batch image for Airflow tasks, and Flink tests and publishes its image for a Helm upgrade.](assets/readme-diagrams/jenkins-cicd.png)
 
-The `offline-airflow-dag-sync` job checks out the Kubernetes DAGs, validates Python syntax, and publishes a versioned DAG folder to the Airflow PVC. Its build agent runs in the `orchestrator-ns` namespace with that PVC mounted; the Jenkins controller has a narrowly scoped RoleBinding to create that agent. See [DAG sync](DAG_SYNC.md). The job targets `dev` and should be run after the Jenkinsfile is present on the remote branch.
+- **Airflow DAG.** Jenkins checks Python syntax and publishes a versioned copy of the DAG files to Airflow's shared volume. [How Airflow DAG sync works](#how-airflow-dag-sync-works)
+- **Spark job.** Jenkins runs preprocessing tests and pushes a versioned batch processor image to Harbor. Update the image reference in Airflow so the next task pod runs the new job code. [Airflow batch image setup](helm/airflow/README-k3d.md#build-image-for-airflow-tasks)
+- **Flink job.** Jenkins runs schema contract tests and pushes the Kubernetes image to Harbor. A Helm upgrade applies the new image to the Flink deployments. The Jenkinsfile limits automatic upgrades to `main`. Builds on `dev` use a manual Helm upgrade. [Flink deployment guide](helm/flink-operator/README.md)
 
-1. Build the agent image using `src/jenkins/k8s-agent/Dockerfile` with `src/jenkins/k8s-agent` as its build context, and publish it to Harbor. Create the `jenkins` namespace and pull Secret, then create the application namespaces listed in `helm/jenkins/deployer-rbac.yaml` before applying that manifest. [Jenkins k3d guide](helm/jenkins/K3D.md)
-2. Install the controller with its metrics overlay after the Prometheus Operator CRDs are available.
+[Jenkins setup](src/jenkins/SETUP.md) · [Editable draw.io diagram](assets/readme-diagrams/jenkins-cicd.drawio)
 
-   ```bash
-   set -a
-   source .env
-   set +a
-   helm upgrade --install jenkins helm/jenkins -n jenkins --create-namespace \
-     -f helm/jenkins/values-k3d.yaml \
-     --set-string "agent.image.registry=${HARBOR_K3D_REGISTRY}" \
-     --set-string "agent.additionalContainers[0].args=--tls=false --insecure-registry=${HARBOR_K3D_REGISTRY}" \
-     -f src/observability/jenkins/values-prometheus.yaml \
-     --wait --timeout 10m
-   kubectl get pods,ingress,servicemonitors -n jenkins
-   ```
+### How Airflow DAG sync works
 
-3. Store the GitHub and Harbor credentials in Jenkins. Set the Jenkins API
-   variables from the [pipeline configuration guide](src/jenkins/SETUP.md#jenkins-credentials).
-   Configure jobs that build inside k3d to publish through the proxy.
+The DAG sync job starts a temporary Jenkins agent pod in `orchestrator-ns`. The agent and Airflow's DAG processor both mount the `airflow-dags` persistent volume claim at `/opt/airflow/dags`. A file the agent writes there is visible to the DAG processor through the same mount.
 
-   ```bash
-   export JENKINS_URL=http://jenkins.localhost:8080
-   set -a
-   source .env
-   set +a
-   HARBOR_REGISTRY="$HARBOR_K3D_REGISTRY" bash src/jenkins/create-pipelines.sh
-   ```
+![Jenkins copies validated DAG files to a commit-specific release on the shared Airflow volume, then switches the current link. The Airflow DAG processor reads the release through that link.](assets/readme-diagrams/airflow-dag-sync.png)
 
-Configure multibranch jobs using the setup guide. For webhook-triggered single-branch builds, point GitHub at a reachable Jenkins URL ending in `/github-webhook/`. Verify a build in Jenkins and the published tag in Harbor. [Pipeline job setup](src/jenkins/SETUP.md#create-the-folder-properties-and-pipeline-jobs)
+1. **Check out and validate.** The agent checks out the Git revision and checks the Python syntax of the Kubernetes DAG files.
+2. **Publish the revision.** The agent copies the validated files into a staging directory on the shared volume. Once the copy is complete, it moves the directory to `releases/<git-sha>/` and switches the `current` symlink in one operation. Airflow continues reading the previous release until that switch.
+3. **Load the new DAGs.** Airflow's DAG processor scans `/opt/airflow/dags/current` and discovers the updated files on its next scan. DAG-only updates use the shared volume directly, so they can go live without rebuilding the Airflow image or running a Helm upgrade.
 
-### Kubernetes deployments
-
-- **Feast API.** The feature-store multibranch `dev` job owns deployment. It publishes the versioned build and the shared `:dev` tag, then runs a Helm upgrade with that shared tag and a build-specific rollout ID. The single-branch job publishes versioned builds. Set up Redis, the runtime and image-pull Secrets, and Jenkins deployer permissions before the first deployment. [Feast k3d setup](#deploy-feast-on-k3d) · [Jenkins deployment permissions](helm/jenkins/K3D.md#jenkins-deployment-permissions)
-- **Flink.** The streaming job builds the Compose job-init image and the Kubernetes runtime image in separate stages. Its deployment stage is gated to `main`. The current `main` branch has no module Jenkinsfile, so deploy the Kubernetes image published by the `dev` build manually. Set `flink.image` to its full Harbor image reference when installing or upgrading the chart. [Streaming Jenkinsfile](src/online_pipeline/stream_engine/Jenkinsfile) · [Flink Operator guide](helm/flink-operator/README.md)
-
-For Airflow batch tasks, set `BATCH_PROCESSOR_IMAGE` to the new versioned Harbor tag. The next task pods use it without an Airflow release upgrade.
+[DAG sync setup and rollback](DAG_SYNC.md) · [Editable draw.io diagram](assets/readme-diagrams/airflow-dag-sync.drawio)
 
 ## Monitoring and logging
 
 ### Metrics with Prometheus and Grafana
 
-[![Prometheus scrapes Kubernetes and application metrics for Grafana, with optional targets for Feast and Spark](assets/readme-diagrams/prometheus-grafana-metrics.png)](assets/readme-diagrams/prometheus-grafana-metrics.png)
+![Kubernetes and service metrics, including Kafka, Flink, and Spark, flow through Prometheus to Grafana.](assets/readme-diagrams/prometheus-grafana-metrics.png)
 
-[Editable draw.io diagram](assets/readme-diagrams/prometheus-grafana-metrics.drawio)
+Prometheus collects node, workload, and application metrics from Kubernetes. Most application targets use a `ServiceMonitor` labeled `release: prometheus-stack`. The Spark overlay discovers pods directly by their Kubernetes labels. Grafana uses Prometheus as its data source.
 
-The `kube-prometheus-stack` chart runs the Prometheus Operator, Prometheus, and Grafana in `monitoring`. The stack collects Kubernetes and node metrics. Prometheus discovers application endpoints through `ServiceMonitor` objects labeled `release: prometheus-stack`. The Jenkins overlay enables its metrics plugin. Feast metrics require deployment of the Feast API and its optional online ServiceMonitor with the same label. `src/observability/metrics` deploys a PostgreSQL exporter using the existing `datamart-postgres-auth` Secret, ServiceMonitors for datamart, Kafka, and Kafka Connect, and a small REST API exporter for the active Debezium worker in `message-queue-ns`. CFK exposes Kafka and Kafka Connect JMX metrics on port 7778. The Debezium exporter reports connector and task states from the worker's Connect REST API.
+- **Kafka and Debezium.** Prometheus scrapes JMX metrics from Kafka brokers and Kafka Connect in `message-queue-ns`. A separate exporter reads the Debezium Connect REST API to report connector and task health. [Kafka and Connect monitoring configuration](src/observability/metrics/application-metrics.yaml)
+- **Flink.** The streaming Helm chart enables metrics by default. The `taxi-flink-metrics` ServiceMonitor discovers the operator and the JobManager and TaskManager endpoints in `computing-ns`. The chart also installs the Flink dashboard in Grafana. [Flink monitoring setup](helm/flink-operator/README.md#prometheus-metrics-and-grafana)
+- **Spark.** The Prometheus Spark overlay scrapes the master, worker, and Spark Connect driver in `computing-ns`. The master also exposes application metrics. [Spark scrape configuration](helm/kube-prometheus-stack/values-spark.yaml)
 
 | Grafana dashboard | What it shows |
 | --- | --- |
-| Kubernetes dashboards | Node and workload resource usage using the stack's built-in dashboards |
+| **Kafka Broker Overview** | Broker scrape health, connections by listener, JVM heap, CPU, and memory |
+| **Debezium Connect Overview** | Connect REST health, connector and task states, and failure counts |
+| **NYC Taxi Flink Overview** | Records in and out per second, stable and failed deployments, and TaskManager JVM heap |
+| **Spark Cluster Overview** | Workers, running and waiting applications, worker resources, and Spark Connect activity |
+| Kubernetes dashboards | Node, namespace, and workload resource usage |
 | **NGINX Ingress Overview** | Request rate, 5xx responses, p95 latency, and active connections |
 | **Jenkins Overview** | Build queue, results, duration, and executor activity |
-| **Spark Cluster Overview** | Registered workers, running applications, JVM memory, and Spark Connect activity when the Spark overlay is enabled |
-| **Apache Superset Overview** | StatsD exporter health, received packets, and Superset metrics when its StatsD integration is enabled |
-| **Trino Overview** | Coordinator scrape health, query activity and rates, cluster memory reservation, and JVM heap |
-| **Datamart PostgreSQL Overview** | PostgreSQL availability, active connections, transaction rates, cache hit ratio, and row activity |
-| **Kafka Broker Overview** | Broker scrape status, active connections by listener, JVM heap, process CPU, and memory |
-| **Debezium Connect Overview** | Worker REST health, connector and task states, failed connectors, and task counts |
+| **Datamart PostgreSQL Overview** | Database availability, connections, transactions, cache hits, and row activity |
+| **Trino Overview** | Coordinator scrape health, query activity, memory reservation, and JVM heap |
+| **Apache Superset Overview** | StatsD exporter health and Superset metrics when StatsD is enabled |
 
-Trino, Superset, and optional Feast metrics can also be queried in Grafana Explore.
+Open [Grafana](http://grafana.localhost:8080) and query `up` in Explore to confirm Prometheus can scrape the expected targets. Feast Online API metrics are also available in Explore when its ServiceMonitor is enabled. [Monitoring setup](assets/docs/SERVICES.md#7-install-monitoring) · [Editable draw.io diagram](assets/readme-diagrams/prometheus-grafana-metrics.drawio)
 
-Create the `monitoring` namespace and the `grafana-admin` Secret with the keys `admin-user` and `admin-password` before installation. Grafana persistence uses the cluster's `local-path` StorageClass; check that it exists with `kubectl get storageclass local-path`. The override provisions a 5 GiB PVC and the chart mounts it at `/var/lib/grafana`, where Grafana keeps its database. Verify it after installation with `kubectl get pvc,pods -n monitoring`.
+[![Grafana data-platform folder listing the service dashboards](assets/images/grafana/grafana-dashboard-mainpage.png)](assets/images/grafana/grafana-dashboard-mainpage.png)
 
-```bash
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-helm upgrade --install prometheus-stack prometheus-community/kube-prometheus-stack \
-  --version 93.9.0 -n monitoring \
-  -f helm/kube-prometheus-stack/values.yaml \
-  -f helm/kube-prometheus-stack/values-spark.yaml \
-  -f helm/kube-prometheus-stack/values-grafana-persistence.yaml --wait --timeout 15m
-kubectl apply -k src/observability/grafana
-kubectl apply -k src/observability/grafana/jenkins
-kubectl apply -k src/observability/metrics
-kubectl get pods,ingress -n monitoring
-kubectl get servicemonitors -A -l release=prometheus-stack
-kubectl get pods,svc -n storage-ns -l app.kubernetes.io/name=datamart-postgres-exporter
-```
+<details>
+<summary>Grafana dashboards for PostgreSQL and Trino</summary>
 
-The Spark overlay discovers the master, worker, and Connect driver pods in the `computing-ns` namespace by their Spark Operator role labels. The Spark image includes the built-in Prometheus servlet configuration; the Connect driver mounts the same metrics file from a ConfigMap because the operator mounts its own Spark configuration over the image's `conf` directory. Superset does not expose a Prometheus endpoint directly; its `StatsdStatsLogger` sends metrics to `superset-statsd-exporter`, which Prometheus scrapes through a ServiceMonitor. Trino's chart enables a JMX exporter sidecar and coordinator ServiceMonitor, and the Grafana dashboard is provisioned with the rest of the observability dashboards.
+[![Grafana datamart dashboard showing PostgreSQL connections and transactions](assets/images/grafana/grafana-postgres-datamart-dashboard.png)](assets/images/grafana/grafana-postgres-datamart-dashboard.png)
 
-Open [Grafana](http://grafana.localhost:8080) and run the Prometheus query `up` in Explore to check each expected target. A value of `1` means Prometheus can scrape it. For missing Kubernetes targets, check the ServiceMonitor label, selected Service, and named metrics port.
+[![Grafana Trino dashboard showing query counts, execution times, and JVM memory](assets/images/grafana/grafana-trino-dashboard.png)](assets/images/grafana/grafana-trino-dashboard.png)
+
+</details>
 
 ### Centralized logging with the Elastic Stack
 
-```mermaid
-flowchart LR
-    Logs[Kubernetes container logs] --> Filebeat
-    Filebeat --> Elasticsearch[Elasticsearch ingest pipeline]
-    Elasticsearch --> Kibana
-```
+![Filebeat reads Kubernetes container logs on each node and sends them to Elasticsearch for browsing in Kibana.](assets/readme-diagrams/elastic-stack-logging.png)
 
-Elastic Cloud on Kubernetes (ECK) manages Filebeat, Elasticsearch, and Kibana. Filebeat reads Kubernetes container logs across namespaces and sends them directly to Elasticsearch. The ingest pipeline adds missing Kubernetes metadata and extracts log levels before indexing events as `kubernetes-logs-YYYY.MM.dd`. In Kibana, the **Application Services Logs** dashboard shows log volume, counts by namespace, recent messages, and errors. [Logging stack guide and dashboard](helm/eck-stack/README.md#application-services-logs-dashboard)
+Elastic Cloud on Kubernetes (ECK) manages Filebeat, Elasticsearch, and Kibana. Filebeat runs on each node and sends container stdout and stderr directly to Elasticsearch. The ingest pipeline fills in missing Kubernetes metadata, extracts log levels when present, and indexes events in daily `kubernetes-logs-YYYY.MM.dd` indices.
 
-```bash
-bash helm/eck-stack/install.sh
-kubectl get elasticsearch,kibana,beats -n logging
-kubectl get pods,ingress -n logging
-```
+Open [Kibana](http://kibana.localhost:8080), select the `kubernetes-logs-*` data view in Discover, and filter by namespace and pod name. Use `message-queue-ns` for Kafka and Kafka Connect, and `computing-ns` for Flink and Spark. The **Application Services Logs** dashboard shows log volume, recent messages, and errors across namespaces. [Logging setup and dashboard](helm/eck-stack/README.md#application-services-logs-dashboard) · [Editable draw.io diagram](assets/readme-diagrams/elastic-stack-logging.drawio)
 
-Open [Kibana](http://kibana.localhost:8080) and use the `elastic` account from the [logging stack guide](helm/eck-stack/README.md#kibana-login-credentials). In Discover, select or create a `kubernetes-logs-*` data view with `@timestamp` as the time field. Filter by `kubernetes.namespace: "computing-ns"` or `kubernetes.namespace: "orchestrator-ns"` to check application logs. For a live pod, use `kubectl logs -n <namespace> <pod> -c <container>`. Use Airflow task logs or Kibana after a task pod is removed, and `docker compose logs` with the matching Compose file for host services.
+[![Kibana Application Services Logs dashboard showing log volume, namespace counts, and recent Kubernetes logs](assets/images/kibana/kibana-dashboard.png)](assets/images/kibana/kibana-dashboard.png)

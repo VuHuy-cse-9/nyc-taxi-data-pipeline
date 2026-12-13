@@ -1371,13 +1371,13 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" value="Feast feature access and ride forecasting" parent="1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;fillColor=none;strokeColor=none;align=left;fontStyle=1;fontSize=29;">
+        <mxCell id="title" value="Feast historical and online features" parent="1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;fillColor=none;strokeColor=none;align=left;fontStyle=1;fontSize=29;">
           <mxGeometry x="25" y="12" width="1150" height="50" as="geometry" />
         </mxCell>
         <mxCell id="row0" value="Offline feature source" parent="1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;container=1;collapsible=0;fillColor=#d5e8d4;strokeColor=#93a4b1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=6;fontStyle=1;">
           <mxGeometry x="25" y="76" width="1150" height="145" as="geometry" />
         </mxCell>
-        <mxCell id="row0-0" value="&lt;b&gt;PostgreSQL datamart&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Read public.online_feature and filter missing entity keys, demand or window end&lt;/font&gt;" parent="row0" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
+        <mxCell id="row0-0" value="&lt;b&gt;Trino offline store&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Query datamart.public.online_feature and filter missing entity keys, demand or window end&lt;/font&gt;" parent="row0" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
           <mxGeometry x="20.0" y="45" width="330.0" height="82" as="geometry" />
         </mxCell>
         <mxCell id="row0-1" value="&lt;b&gt;Feast SQL source&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Select one row per pickup zone, taxi type and window end&lt;/font&gt;" parent="row0" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
@@ -1395,10 +1395,10 @@
         <mxCell id="row1" value="Online materialization" parent="1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;container=1;collapsible=0;fillColor=#fff2cc;strokeColor=#93a4b1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=6;fontStyle=1;">
           <mxGeometry x="25" y="236" width="1150" height="145" as="geometry" />
         </mxCell>
-        <mxCell id="row1-0" value="&lt;b&gt;Airflow minute schedule&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Run feast materialize-incremental for the interval end&lt;/font&gt;" parent="row1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
+        <mxCell id="row1-0" value="&lt;b&gt;Hourly Airflow schedule&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Run feast materialize-incremental for the interval end&lt;/font&gt;" parent="row1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
           <mxGeometry x="20.0" y="45" width="330.0" height="82" as="geometry" />
         </mxCell>
-        <mxCell id="row1-1" value="&lt;b&gt;Feast feature view&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Read taxi_zone_window_features from the PostgreSQL offline source&lt;/font&gt;" parent="row1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
+        <mxCell id="row1-1" value="&lt;b&gt;Feast feature view&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Read taxi_zone_window_features from the Trino offline store&lt;/font&gt;" parent="row1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
           <mxGeometry x="410.0" y="45" width="330.0" height="82" as="geometry" />
         </mxCell>
         <mxCell id="e1-1" parent="row1" edge="1" source="row1-0" target="row1-1" style="endArrow=block;strokeColor=#50687d;strokeWidth=2;">
@@ -1410,28 +1410,10 @@
         <mxCell id="e1-2" parent="row1" edge="1" source="row1-1" target="row1-2" style="endArrow=block;strokeColor=#50687d;strokeWidth=2;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="row2" value="Forecast request  ·  FastAPI" parent="1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;container=1;collapsible=0;fillColor=#dae8fc;strokeColor=#93a4b1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=6;fontStyle=1;">
+        <mxCell id="row3" value="Feature definitions" parent="1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;container=1;collapsible=0;fillColor=#e1d5e7;strokeColor=#93a4b1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=6;fontStyle=1;">
           <mxGeometry x="25" y="396" width="1150" height="145" as="geometry" />
         </mxCell>
-        <mxCell id="row2-0" value="&lt;b&gt;POST /forecast&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Supply pickup zone, taxi type and forecast horizon&lt;/font&gt;" parent="row2" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
-          <mxGeometry x="20.0" y="45" width="330.0" height="82" as="geometry" />
-        </mxCell>
-        <mxCell id="row2-1" value="&lt;b&gt;Remote Feast lookup&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Fetch online demand, movement and speed features&lt;/font&gt;" parent="row2" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
-          <mxGeometry x="410.0" y="45" width="330.0" height="82" as="geometry" />
-        </mxCell>
-        <mxCell id="e2-1" parent="row2" edge="1" source="row2-0" target="row2-1" style="endArrow=block;strokeColor=#50687d;strokeWidth=2;">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="row2-2" value="&lt;b&gt;Forecast response&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Use the model when present. Fallback assumes a 10-second count; Flink uses 60 seconds.&lt;/font&gt;" parent="row2" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
-          <mxGeometry x="800.0" y="45" width="330.0" height="82" as="geometry" />
-        </mxCell>
-        <mxCell id="e2-2" parent="row2" edge="1" source="row2-1" target="row2-2" style="endArrow=block;strokeColor=#50687d;strokeWidth=2;">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="row3" value="Feature definitions" parent="1" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;container=1;collapsible=0;fillColor=#e1d5e7;strokeColor=#93a4b1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=6;fontStyle=1;">
-          <mxGeometry x="25" y="556" width="1150" height="145" as="geometry" />
-        </mxCell>
-        <mxCell id="row3-0" value="&lt;b&gt;Feature repository&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Declare the entities, PostgreSQL source, view and forecast feature service&lt;/font&gt;" parent="row3" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
+        <mxCell id="row3-0" value="&lt;b&gt;Feature repository&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Declare the entities, Trino source, feature view and feature service&lt;/font&gt;" parent="row3" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
           <mxGeometry x="20.0" y="45" width="330.0" height="82" as="geometry" />
         </mxCell>
         <mxCell id="row3-1" value="&lt;b&gt;Feast apply&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot;&gt;Register the definitions in the PostgreSQL registry&lt;/font&gt;" parent="row3" vertex="1" style="whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=16;fontColor=#243447;rounded=0;spacing=7;fillColor=#ffffff;strokeColor=#92a1ac;">
@@ -1756,68 +1738,56 @@
         <mxCell id="6" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#8493a6;fontSize=17;spacing=5;" value="Docker build arguments" vertex="1">
           <mxGeometry height="50" width="410" x="1180" y="85" as="geometry" />
         </mxCell>
-        <mxCell id="7" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/development/ride_forcaster_app&#xa;&#xa;development-ride-forecaster-api" vertex="1">
+        <mxCell id="11" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine&#10;&#10;offline-batch-processor" vertex="1">
           <mxGeometry height="105" width="390" x="20" y="145" as="geometry" />
         </mxCell>
-        <mxCell id="8" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/development/ride_forcaster_app/test_app.py&#xa;&#xa;test" vertex="1">
+        <mxCell id="12" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/offline_pipeline/batch_engine/test_preprocess_paths.py&#10;&#10;test" vertex="1">
           <mxGeometry height="105" width="390" x="420" y="145" as="geometry" />
         </mxCell>
-        <mxCell id="9" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/development/ride_forcaster_app/&#xa;src/development/feature_store/feature_repo/" vertex="1">
+        <mxCell id="13" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine/&#10;exclude src/offline_pipeline/batch_engine/spark/&#10;pyproject.toml&#10;uv.lock" vertex="1">
           <mxGeometry height="105" width="350" x="820" y="145" as="geometry" />
         </mxCell>
-        <mxCell id="10" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#xa;src/development/ride_forcaster_app/Dockerfile&#xa;." vertex="1">
+        <mxCell id="14" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#10;src/offline_pipeline/batch_engine/Dockerfile&#10;." vertex="1">
           <mxGeometry height="105" width="410" x="1180" y="145" as="geometry" />
         </mxCell>
-        <mxCell id="11" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine&#xa;&#xa;offline-batch-processor" vertex="1">
+        <mxCell id="15" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine/spark&#10;&#10;offline-spark" vertex="1">
           <mxGeometry height="105" width="390" x="20" y="260" as="geometry" />
         </mxCell>
-        <mxCell id="12" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/offline_pipeline/batch_engine/test_preprocess_paths.py&#xa;&#xa;test" vertex="1">
+        <mxCell id="16" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/offline_pipeline/batch_engine/test_preprocess_paths.py&#10;&#10;test" vertex="1">
           <mxGeometry height="105" width="390" x="420" y="260" as="geometry" />
         </mxCell>
-        <mxCell id="13" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine/&#xa;exclude src/offline_pipeline/batch_engine/spark/&#xa;pyproject.toml&#xa;uv.lock" vertex="1">
+        <mxCell id="17" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine/spark/&#10;assets/jars/spark/" vertex="1">
           <mxGeometry height="105" width="350" x="820" y="260" as="geometry" />
         </mxCell>
-        <mxCell id="14" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#xa;src/offline_pipeline/batch_engine/Dockerfile&#xa;." vertex="1">
+        <mxCell id="18" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#10;src/offline_pipeline/batch_engine/spark/Dockerfile&#10;." vertex="1">
           <mxGeometry height="105" width="410" x="1180" y="260" as="geometry" />
         </mxCell>
-        <mxCell id="15" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine/spark&#xa;&#xa;offline-spark" vertex="1">
+        <mxCell id="19" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/debezium&#10;&#10;online-debezium-init" vertex="1">
           <mxGeometry height="105" width="390" x="20" y="375" as="geometry" />
         </mxCell>
-        <mxCell id="16" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/offline_pipeline/batch_engine/test_preprocess_paths.py&#xa;&#xa;test" vertex="1">
+        <mxCell id="20" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/online_pipeline/test_debezium_service.py&#10;&#10;test" vertex="1">
           <mxGeometry height="105" width="390" x="420" y="375" as="geometry" />
         </mxCell>
-        <mxCell id="17" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/offline_pipeline/batch_engine/spark/&#xa;assets/jars/spark/" vertex="1">
+        <mxCell id="21" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/debezium/" vertex="1">
           <mxGeometry height="105" width="350" x="820" y="375" as="geometry" />
         </mxCell>
-        <mxCell id="18" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#xa;src/offline_pipeline/batch_engine/spark/Dockerfile&#xa;." vertex="1">
+        <mxCell id="22" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#10;src/online_pipeline/debezium/Dockerfile&#10;src/online_pipeline/debezium" vertex="1">
           <mxGeometry height="105" width="410" x="1180" y="375" as="geometry" />
         </mxCell>
-        <mxCell id="19" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/debezium&#xa;&#xa;online-debezium-init" vertex="1">
+        <mxCell id="23" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/stream_engine&#10;&#10;online-flink-job-init" vertex="1">
           <mxGeometry height="105" width="390" x="20" y="490" as="geometry" />
         </mxCell>
-        <mxCell id="20" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/online_pipeline/test_debezium_service.py&#xa;&#xa;test" vertex="1">
+        <mxCell id="24" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/online_pipeline/stream_engine/test_schema_contracts.py&#10;&#10;test" vertex="1">
           <mxGeometry height="105" width="390" x="420" y="490" as="geometry" />
         </mxCell>
-        <mxCell id="21" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/debezium/" vertex="1">
+        <mxCell id="25" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/stream_engine/" vertex="1">
           <mxGeometry height="105" width="350" x="820" y="490" as="geometry" />
         </mxCell>
-        <mxCell id="22" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#xa;src/online_pipeline/debezium/Dockerfile&#xa;src/online_pipeline/debezium" vertex="1">
+        <mxCell id="26" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#10;src/online_pipeline/stream_engine/Dockerfile.job-init&#10;src/online_pipeline/stream_engine" vertex="1">
           <mxGeometry height="105" width="410" x="1180" y="490" as="geometry" />
         </mxCell>
-        <mxCell id="23" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/stream_engine&#xa;&#xa;online-flink-job-init" vertex="1">
-          <mxGeometry height="105" width="390" x="20" y="605" as="geometry" />
-        </mxCell>
-        <mxCell id="24" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="tests/online_pipeline/stream_engine/test_schema_contracts.py&#xa;&#xa;test" vertex="1">
-          <mxGeometry height="105" width="390" x="420" y="605" as="geometry" />
-        </mxCell>
-        <mxCell id="25" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="src/online_pipeline/stream_engine/" vertex="1">
-          <mxGeometry height="105" width="350" x="820" y="605" as="geometry" />
-        </mxCell>
-        <mxCell id="26" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f8fc;strokeColor=#8493a6;fontSize=14;spacing=5;" value="-f&#xa;src/online_pipeline/stream_engine/Dockerfile.job-init&#xa;src/online_pipeline/stream_engine" vertex="1">
-          <mxGeometry height="105" width="410" x="1180" y="605" as="geometry" />
-        </mxCell>
         <mxCell id="27" parent="1" style="rounded=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#8493a6;fontSize=15;spacing=5;" value="¹ Build number 1 always publishes after successful tests. Directory rules match prefixes." vertex="1">
-          <mxGeometry height="35" width="1570" x="20" y="720" as="geometry" />
+          <mxGeometry height="35" width="1570" x="20" y="605" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
