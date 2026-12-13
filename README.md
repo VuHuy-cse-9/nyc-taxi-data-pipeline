@@ -54,109 +54,14 @@ The demo uses public NYC Taxi and Limousine Commission (TLC) trip records for mo
 <!-- The batch pipeline uses public [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) for Yellow Taxi, Green Taxi, and High Volume For-Hire Vehicles (FHVHV). In the streaming pipeline, generators simulate Green Taxi trips in PostgreSQL, Yellow Taxi trips in Cassandra, and FHVHV trips in MongoDB. -->
 
 ## Kubernetes setup
-<!-- 
-Overview: Main idea of this setup include
-Prerequisite: K3d version, kubectl version, how much resource does this k3d current consume.
-Step 1: Setup k3d cluster, provide script to setup.
-Step 2: Script to setup nginx ingress.
-Step 3: Script to setup infisical: Setup secret to let those file get image.
-Step 4: Script to setup offline pipeline:
-- Build image, push to image registry.
-- Host Airflow: Assume it will automatically get the dag already.
-- Host Minio, datamart, and Spark.
-Step 5: Script to setup online pipeline:
-- Host Kafka, debezium, and kafka connect.
-- Host Flink.
-- Host data source.
-Step 6: Host end-user service.
-- Host trino
-- Usecase 1: Host superset.
-- Usecase 2: Host Online feature api + online feature store.
-Step 7: Host monotiring service
-Step 8: Host logging service.
-Step 9: Host CI/CD services.
 
- -->
+The local deployment runs on a single-node k3d cluster on a Linux Docker host. Kubernetes runs the pipelines and platform services. Docker Compose runs Harbor and the simulated source systems.
 
-<!-- We can't assume, write how to setup a k3d cluster, list its version here -->
-Run commands from the repository root. The local deployment assumes an existing k3d cluster named `data-platform-cluster`, a `local-path` StorageClass, and host port `8080` routed to the shared NGINX controller. Use `kubectl` and Helm for Kubernetes releases and Docker Compose for the host dependencies. Keep credentials in local env files or Kubernetes Secrets.
+Start with the [Kubernetes setup guide](assets/docs/SETUP.md) for tool versions, resource estimates, and step-by-step commands. The deployment follows this order.
 
-```bash
-scripts/start-k3d-cluster.sh
-kubectl get nodes
-kubectl get storageclass local-path
-```
-
-1. **Install monitoring and ingress.** Follow the [monitoring setup](#metrics-with-prometheus-and-grafana) first. NGINX, Trino, Superset, and the Jenkins metrics overlay use the Prometheus Operator's `ServiceMonitor` CRD. Then install the shared ingress controller.
-
-   ```bash
-   helm upgrade --install nginx-ingress helm/ingress-nginx -n default \
-     -f helm/ingress-nginx/values.yaml --wait --timeout 10m
-   kubectl get ingressclass nginx
-   kubectl get pods,svc -n nginx-ingress
-   ```
-
-2. **Configure Harbor and image pulls.** Set `HARBOR_REGISTRY` to the host's LAN address (currently `192.168.1.7:5000`) and `HARBOR_K3D_REGISTRY` to the k3d Docker network gateway (`172.18.0.1:5000`) in the ignored root `.env`; `.env.example` documents both. For shell commands that use Harbor, load the environment with `set -a; source .env; set +a`. Jenkins derives the registry URL and project path from `HARBOR_REGISTRY`; k3d workloads use `HARBOR_K3D_REGISTRY` to reach the HTTP registry through the configured containerd mirror. For a new host registry, configure the hostname, storage path, and local passwords in the [Harbor configuration](src/harbor/harbor.yml) and use the installer under [src/harbor/installer](src/harbor/installer). The generated Compose wrapper contains host-specific paths. Create the `nyc-data-platform` project and configure the [Harbor proxy and k3s registry mirror](helm/harbor-proxy/README.md). Create `harbor-image-pull` in the namespaces that use private images.
-
-   When Harbor's LAN IP changes, update `HARBOR_REGISTRY` in `.env` and update the Jenkins namespace's `harbor-image-pull` Secret for the new address. Keep `HARBOR_K3D_REGISTRY` set to the gateway in the k3d registry mirror config. Load the environment and refresh the workload pull Secrets from the Jenkins namespace:
-
-   ```bash
-   set -a
-   source .env
-   set +a
-   HARBOR_PULL_SECRET_SOURCE_NAMESPACE=jenkins scripts/update-harbor-pull-secrets.sh
-   ```
-
-   Jenkins publishing and the Jenkins agent image use `HARBOR_REGISTRY`. The refresh script adds the `HARBOR_K3D_REGISTRY` key while preserving the existing registry entries in the Jenkins pull Secret.
-
-   The Harbor hostname in [src/harbor/harbor.yml](src/harbor/harbor.yml) is `harbor.localhost` so Harbor generates matching UI and API URLs. After changing it, regenerate Harbor's Compose configuration from `src/harbor/installer` with `bash ./prepare`, then start the Compose stack, install the `harbor-proxy` bridge (which forwards to the host Compose port `5000`), and apply the ingress:
-
-   ```bash
-   (cd src/harbor/installer && bash ./prepare)
-   docker compose --project-directory . -f local/docker-compose.harbor.yaml up -d
-   helm upgrade --install harbor-proxy helm/harbor-proxy \
-     -n image-registry --create-namespace --set service.nodePort=30501 --wait
-   kubectl apply -f helm/harbor/harbor-ingress.yaml
-   ```
-
-   The ingress rule uses `harbor.localhost` in namespace `image-registry` and the existing local ingress entry point on host port `8080`; open `http://harbor.localhost:8080`. The Harbor proxy chart's `harbor.host` must resolve to the Docker host gateway from the k3d network (the default is `172.18.0.1`). The proxy uses NodePort `30501` because `30500` is already allocated by the image pull proxy.
-3. **Install datamart PostgreSQL.** Create the `data-platform` namespace and the `datamart-postgres-auth` Secret with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Then install the chart and initialize the streaming sink table. [Datamart deployment guide](helm/postgres/README.md)
-
-   ```bash
-   helm upgrade --install datamart helm/postgres -n data-platform \
-     -f helm/postgres/values-k3d.yaml --wait --timeout 10m
-   kubectl exec -i -n data-platform datamart-postgres-0 -- sh -lc \
-     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-     < helm/postgres/online_feature.sql
-   ```
-
-4. **Deploy the pipelines.** Follow the [offline pipeline](#offline-pipeline) and [online pipeline](#online-pipeline) steps. Install Hive Metastore in `data-platform` before Trino; Trino also requires MinIO, Cassandra, and the datamart to be reachable. Then deploy Superset.
-5. **Set up operations.** Install [Jenkins](#build-test-and-publish-images) to build, publish, and deploy images. Install the [Elastic logging stack](#centralized-logging-with-the-elastic-stack) for searchable container logs.
-6. **Enable feature serving.** Follow the optional [Feast k3d setup](#deploy-feast-on-k3d) once the datamart and Airflow are ready.
-
-Follow the [k3d setup guide](assets/docs/SETUP.md) to reproduce the platform
-from a fresh clone on a Linux Docker host. It records the reference versions
-and measured resource use, then walks through cluster creation, NGINX ingress,
-Harbor, and Infisical-managed image pull credentials.
-
-| Stage | Setup instructions |
-| --- | --- |
-| Cluster, ingress, registry, and secrets | [Create k3d and configure the platform foundation](assets/docs/SETUP.md) |
-| Offline pipeline | [Build and push images, then deploy MinIO, PostgreSQL, Hive Metastore, Spark, and Airflow](assets/docs/PIPELINES.md#4-deploy-the-offline-pipeline) |
-| Online pipeline | [Build and push images, then deploy Kafka, Connect, Debezium, Flink, and the Compose source stack](assets/docs/PIPELINES.md#5-deploy-the-online-pipeline) |
-| Analytics and operations | [Deploy Trino, Superset, Feast, monitoring, logging, and Jenkins](assets/docs/SERVICES.md) |
-
-Start at the repository root:
-
-```bash
-scripts/setup/foundation/cluster.sh
-scripts/setup/foundation/install.sh ingress
-```
-
-The scripts use the `k3d-data-platform-cluster` context, the `local-path`
-StorageClass, and host port `8080` for the local ingress endpoints. Continue
-with [Harbor and Infisical](assets/docs/SETUP.md#2-install-ingress-and-harbor)
-before deploying workloads that pull private images.
+1. Create the k3d cluster, install NGINX Ingress, connect Harbor, and configure Infisical to sync image-pull credentials. [Cluster and platform setup](assets/docs/SETUP.md#1-create-the-k3d-cluster)
+2. Build and push the pipeline images to Harbor, deploy the offline and online workloads, and verify batch and streaming output. [Pipeline setup](assets/docs/PIPELINES.md)
+3. Deploy Trino, Superset, and Feast, then add monitoring, logging, and Jenkins CI/CD. [Analytics and operations setup](assets/docs/SERVICES.md)
 
 ## Offline pipeline
 
