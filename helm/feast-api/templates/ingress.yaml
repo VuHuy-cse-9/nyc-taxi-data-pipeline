@@ -1,41 +1,55 @@
 {{- if .Values.ingress.enabled }}
+{{- $root := . }}
+{{- $fullname := include "feast-api.fullname" . }}
+{{- $routes := list "online" "offline" }}
+{{- if .Values.offline.http.enabled }}
+{{- $routes = append $routes "offline-http" }}
+{{- end }}
+{{- range $name := $routes }}
+{{- $service := trimSuffix "-http" $name }}
+{{- $route := index $root.Values.ingress $service }}
+{{- $api := index $root.Values $service }}
+{{- $annotations := mergeOverwrite (dict) $root.Values.ingress.annotations $route.annotations }}
+{{- $paths := list (dict "path" $route.path "pathType" $route.pathType) }}
+{{- $port := $api.service.port }}
+{{- if eq $name "offline-http" }}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/backend-protocol" "HTTP" }}
+{{- $paths = list (dict "path" "/docs" "pathType" "Exact") (dict "path" "/openapi.json" "pathType" "Exact") (dict "path" "/get-historical-features" "pathType" "Exact") (dict "path" "/health" "pathType" "Exact") }}
+{{- $port = $root.Values.offline.http.port }}
+{{- end }}
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "feast-api.fullname" . }}
+  name: {{ if eq $name "online" }}{{ $fullname }}{{ else }}{{ $fullname }}-{{ $name }}{{ end }}
   labels:
-    {{- include "feast-api.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+    {{- include "feast-api.labels" $root | nindent 4 }}
+  {{- with $annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  {{- with .Values.ingress.className }}
+  {{- with $root.Values.ingress.className }}
   ingressClassName: {{ . | quote }}
   {{- end }}
-  {{- with .Values.ingress.tls }}
+  {{- with $root.Values.ingress.tls }}
   tls:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   rules:
-    - host: {{ .Values.ingress.online.host | quote }}
+    {{- range $host := concat (list $route.host) (default (list) $route.additionalHosts) | uniq }}
+    - host: {{ $host | quote }}
       http:
         paths:
-          - path: {{ .Values.ingress.online.path }}
-            pathType: {{ .Values.ingress.online.pathType }}
+          {{- range $path := $paths }}
+          - path: {{ $path.path }}
+            pathType: {{ $path.pathType }}
             backend:
               service:
-                name: {{ include "feast-api.fullname" . }}-online
+                name: {{ $fullname }}-{{ $service }}
                 port:
-                  number: {{ .Values.online.service.port }}
-    - host: {{ .Values.ingress.offline.host | quote }}
-      http:
-        paths:
-          - path: {{ .Values.ingress.offline.path }}
-            pathType: {{ .Values.ingress.offline.pathType }}
-            backend:
-              service:
-                name: {{ include "feast-api.fullname" . }}-offline
-                port:
-                  number: {{ .Values.offline.service.port }}
+                  number: {{ $port }}
+          {{- end }}
+    {{- end }}
+{{- end }}
 {{- end }}

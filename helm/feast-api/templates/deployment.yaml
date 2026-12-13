@@ -1,5 +1,6 @@
 {{- $root := . -}}
 {{- range $name, $config := dict "online" .Values.online "offline" .Values.offline }}
+{{- $offlineHttp := and (eq $name "offline") $root.Values.offline.http.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,10 +21,13 @@ spec:
         app.kubernetes.io/name: {{ include "feast-api.name" $root }}
         app.kubernetes.io/instance: {{ $root.Release.Name }}
         app.kubernetes.io/component: {{ $name }}
-      {{- if or $root.Values.rolloutId (and (eq $name "online") $root.Values.metrics.enabled) }}
+      {{- if or $root.Values.rolloutId $offlineHttp (and (eq $name "online") $root.Values.metrics.enabled) }}
       annotations:
         {{- if $root.Values.rolloutId }}
         feast.dev/rollout-id: {{ $root.Values.rolloutId | quote }}
+        {{- end }}
+        {{- if $offlineHttp }}
+        checksum/offline-http: {{ $root.Files.Get "files/offline_http.py" | sha256sum }}
         {{- end }}
         {{- if and (eq $name "online") $root.Values.metrics.enabled }}
         prometheus.io/scrape: "true"
@@ -86,6 +90,52 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+        {{- if $offlineHttp }}
+        - name: feast-offline-http
+          image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          command: ["python", "-m", "uvicorn"]
+          args:
+            - offline_http:app
+            - --app-dir
+            - /app/offline-http
+            - --host
+            - 0.0.0.0
+            - --port
+            - {{ $root.Values.offline.http.port | quote }}
+          ports:
+            - name: offline-http
+              containerPort: {{ $root.Values.offline.http.port }}
+          env:
+            {{- range $key, $value := $root.Values.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- with $root.Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: offline-http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: offline-http
+          volumeMounts:
+            - name: offline-http
+              mountPath: /app/offline-http
+              readOnly: true
+          {{- with $root.Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: offline-http
+          configMap:
+            name: {{ include "feast-api.fullname" $root }}-offline-http
+        {{- end }}
       {{- with $root.Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -36,6 +36,9 @@ offline:
   port: 8815
   service:
     port: 8815
+  http:
+    enabled: true
+    port: 8081
 metrics:
   enabled: true
   port: 8000
@@ -53,12 +56,17 @@ ingress:
   annotations: {}
   online:
     host: feast-online.localhost.com
+    additionalHosts: []
     path: /
     pathType: Prefix
+    annotations: {}
   offline:
     host: feast-offline.localhost.com
+    additionalHosts: []
     path: /
     pathType: Prefix
+    annotations:
+      nginx.ingress.kubernetes.io/backend-protocol: "GRPC"
   tls: []
 resources: {}
 nodeSelector: {}
