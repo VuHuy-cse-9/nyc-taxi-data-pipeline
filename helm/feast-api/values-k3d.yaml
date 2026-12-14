@@ -1,0 +1,47 @@
+# Cluster-specific Feast API configuration. Runtime database credentials are
+# supplied by the untracked feast-runtime-credentials Secret in this namespace.
+image:
+  repository: harbor.code-repository.services.local:5000/nyc-data-platform/development-feature-store
+  tag: dev
+  pullPolicy: Always
+
+imagePullSecrets:
+  - name: harbor-image-pull
+
+env:
+  FEAST_REPO_PATH: /app/feature_repo
+  FEAST_PROJECT: nyc_taxi
+  FEAST_PROVIDER: local
+  FEAST_REGISTRY_TYPE: sql
+  FEAST_OFFLINE_STORE_TYPE: trino
+  FEAST_TRINO_HOST: trino.computing-ns.svc.cluster.local
+  FEAST_TRINO_PORT: "8080"
+  FEAST_TRINO_CATALOG: silver
+  FEAST_TRINO_USER: feast
+  FEAST_TRINO_DATASET: default
+  FEAST_ONLINE_STORE_TYPE: redis
+  FEAST_ONLINE_STORE: feast-redis.feature-serving-ns.svc.cluster.local:6379
+  FEAST_KEY_TTL_SECONDS: "31536000"
+
+envFrom:
+  - secretRef:
+      name: feast-runtime-credentials
+
+applyFeatures:
+  enabled: true
+
+ingress:
+  enabled: true
+  className: nginx
+  online:
+    host: feast-online.localhost.com
+    additionalHosts:
+      - feast-online.localhost
+    path: /
+    pathType: Prefix
+  offline:
+    host: feast-offline.localhost.com
+    additionalHosts:
+      - feast-offline.localhost
+    path: /
+    pathType: Prefix

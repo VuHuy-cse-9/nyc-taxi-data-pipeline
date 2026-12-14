@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="Electron">
+  <diagram id="jenkins-cicd" name="Jenkins CI/CD after a push">
+    <mxGraphModel grid="1" gridSize="10" page="0" background="#ffffff">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="From GitHub push to Kubernetes" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;fontSize=28;fontStyle=1;fontColor=#17283f;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="836" height="38" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="GitHub notifies Jenkins, which checks out the pushed revision." style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;fontSize=17;fontColor=#43556b;" vertex="1" parent="1">
+          <mxGeometry x="0" y="39" width="836" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-lane" value="" style="rounded=1;arcSize=12;strokeColor=none;fillColor=#edf5fc;" vertex="1" parent="1">
+          <mxGeometry x="0" y="86" width="836" height="81" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-0" value="&lt;b&gt;Airflow DAG&lt;/b&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;spacingLeft=8;fontSize=19;fontColor=#285b8d;" vertex="1" parent="1">
+          <mxGeometry x="12" y="96" width="142" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-1" value="&lt;b&gt;Check Python&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Validate DAG syntax&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="184" y="96" width="154" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-2" value="&lt;b&gt;Publish DAG files&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Copy to shared volume&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="368" y="96" width="198" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-1-to-dag-2" style="endArrow=block;endFill=1;endSize=6;strokeColor=#285b8d;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="dag-1" target="dag-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-3" value="&lt;b&gt;Airflow loads DAGs&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Scheduler reads the new revision&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="596" y="96" width="228" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-2-to-dag-3" style="endArrow=block;endFill=1;endSize=6;strokeColor=#285b8d;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="dag-2" target="dag-3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-lane" value="" style="rounded=1;arcSize=12;strokeColor=none;fillColor=#fff5e8;" vertex="1" parent="1">
+          <mxGeometry x="0" y="179" width="836" height="81" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-0" value="&lt;b&gt;Spark job&lt;/b&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;spacingLeft=8;fontSize=19;fontColor=#895119;" vertex="1" parent="1">
+          <mxGeometry x="12" y="189" width="142" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-1" value="&lt;b&gt;Run pytest&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Preprocessing paths&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="184" y="189" width="154" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-2" value="&lt;b&gt;Build batch image&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Push versioned tag to Harbor&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="368" y="189" width="198" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-1-to-spark-2" style="endArrow=block;endFill=1;endSize=6;strokeColor=#895119;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="spark-1" target="spark-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-3" value="&lt;b&gt;Set image in Airflow&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Next task pods use the new tag&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="596" y="189" width="228" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="spark-2-to-spark-3" style="endArrow=block;endFill=1;endSize=6;strokeColor=#895119;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="spark-2" target="spark-3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="flink-lane" value="" style="rounded=1;arcSize=12;strokeColor=none;fillColor=#ebf8f2;" vertex="1" parent="1">
+          <mxGeometry x="0" y="272" width="836" height="81" as="geometry" />
+        </mxCell>
+        <mxCell id="flink-0" value="&lt;b&gt;Flink job&lt;/b&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;spacingLeft=8;fontSize=19;fontColor=#226952;" vertex="1" parent="1">
+          <mxGeometry x="12" y="282" width="142" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="flink-1" value="&lt;b&gt;Run pytest&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Schema contracts&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="184" y="282" width="154" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="flink-2" value="&lt;b&gt;Build Flink image&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Push versioned tag to Harbor&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="368" y="282" width="198" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="flink-1-to-flink-2" style="endArrow=block;endFill=1;endSize=6;strokeColor=#226952;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="flink-1" target="flink-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="flink-3" value="&lt;b&gt;Upgrade with Helm&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#43556b&quot;&gt;Manual on dev · Jenkins on main&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=14;fillColor=#ffffff;strokeColor=#c6d2df;fontSize=17;fontColor=#17283f;spacingLeft=4;spacingRight=4;" vertex="1" parent="1">
+          <mxGeometry x="596" y="282" width="228" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="flink-2-to-flink-3" style="endArrow=block;endFill=1;endSize=6;strokeColor=#226952;strokeWidth=1.6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="flink-2" target="flink-3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

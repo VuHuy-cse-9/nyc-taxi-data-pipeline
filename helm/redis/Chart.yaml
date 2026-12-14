@@ -1,0 +1,6 @@
+apiVersion: v2
+name: redis
+description: Single-node Redis for the Feast online feature store
+type: application
+version: 0.1.0
+appVersion: "7.4.2"

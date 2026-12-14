@@ -1,0 +1,3 @@
+# The Compose Airflow image loads DockerOperator DAGs from this directory.
+# Keep KubernetesPodOperator DAGs isolated for the Kubernetes deployment.
+kubernetes/

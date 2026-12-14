@@ -1,0 +1,59 @@
+pipeline {
+    agent { label 'build-agent-group' }
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        withFolderProperties()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: "*/${env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main'}"]],
+                    userRemoteConfigs: [[
+                        url: 'https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git',
+                        credentialsId: env.GITHUB_CREDENTIALS_ID
+                    ]]
+                ])
+            }
+        }
+
+        stage('Pytest') {
+            steps {
+                sh 'uv sync --locked --no-default-groups --no-install-project --group test'
+                sh 'uv run --no-sync pytest tests/offline_pipeline/batch_engine/test_preprocess_paths.py'
+            }
+        }
+
+        stage('Build and push Spark') {
+            when {
+                expression {
+                    def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
+                        changeSet.items.collectMany { item -> item.affectedPaths }
+                    }
+                    return currentBuild.number == 1 || changedPaths.any { path ->
+                        path.startsWith('src/offline_pipeline/batch_engine/spark/') ||
+                            path.startsWith('assets/jars/spark/')
+                    }
+                }
+            }
+            steps {
+                script {
+                    def imageName = 'offline-spark'
+                    def imageTag = "1.${env.BUILD_NUMBER}${env.BRANCH_NAME == 'dev' ? '-dev' : ''}"
+
+                    docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
+                        def image = docker.build(
+                            "${env.HARBOR_IMAGE}/${imageName}:${imageTag}",
+                            '-f src/offline_pipeline/batch_engine/spark/Dockerfile .'
+                        )
+                        image.push()
+                    }
+                }
+            }
+        }
+    }
+}

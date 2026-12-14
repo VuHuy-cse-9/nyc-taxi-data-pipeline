@@ -1,0 +1,22 @@
+{
+  "id": null,
+  "uid": "spark-monitoring",
+  "title": "Spark Cluster Overview",
+  "tags": ["spark", "monitoring"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "editable": true,
+  "panels": [
+    {"id":1,"title":"Registered workers","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":0,"y":0},"targets":[{"refId":"A","expr":"max(metrics_master_workers_Value)","legendFormat":"workers"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":2,"title":"Live workers","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":6,"y":0},"targets":[{"refId":"A","expr":"max(metrics_master_aliveWorkers_Value)","legendFormat":"alive"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":3,"title":"Running applications","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":12,"y":0},"targets":[{"refId":"A","expr":"max(metrics_master_apps_Value)","legendFormat":"apps"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":4,"title":"Waiting applications","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":18,"y":0},"targets":[{"refId":"A","expr":"max(metrics_master_waitingApps_Value)","legendFormat":"waiting"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":5,"title":"Worker cores","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":5},"targets":[{"refId":"A","expr":"metrics_worker_coresUsed_Value","legendFormat":"{{instance}} used"},{"refId":"B","expr":"metrics_worker_coresFree_Value","legendFormat":"{{instance}} free"}],"fieldConfig":{"defaults":{"unit":"short"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":6,"title":"Worker memory (MB)","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":5},"targets":[{"refId":"A","expr":"metrics_worker_memUsed_MB_Value","legendFormat":"{{instance}} used"},{"refId":"B","expr":"metrics_worker_memFree_MB_Value","legendFormat":"{{instance}} free"}],"fieldConfig":{"defaults":{"unit":"decmbytes"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":7,"title":"JVM heap used","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":13},"targets":[{"refId":"A","expr":"{job=~\"spark-master|spark-worker|spark-connect-driver\",__name__=~\"metrics_(app_.*_driver_)?jvm_heap_used_Value\"}","legendFormat":"{{job}} {{instance}}"}],"fieldConfig":{"defaults":{"unit":"bytes"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":8,"title":"Spark Connect active jobs","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":13},"targets":[{"refId":"A","expr":"{job=\"spark-connect-driver\",__name__=~\"metrics_app_.*_driver_DAGScheduler_job_activeJobs_Value\"}","legendFormat":"{{__name__}}"}],"fieldConfig":{"defaults":{"unit":"short"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}}
+  ]
+}

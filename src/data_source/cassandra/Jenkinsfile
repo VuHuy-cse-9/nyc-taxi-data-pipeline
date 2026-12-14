@@ -1,0 +1,58 @@
+pipeline {
+    agent { label 'build-agent-group' }
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        withFolderProperties()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: "*/${env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main'}"]],
+                    userRemoteConfigs: [[
+                        url: 'https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git',
+                        credentialsId: env.GITHUB_CREDENTIALS_ID
+                    ]]
+                ])
+            }
+        }
+
+        stage('Pytest') {
+            steps {
+                sh 'uv sync --locked --no-default-groups --no-install-project --group test'
+                sh 'uv run --no-sync pytest tests/data_source/test_generator_logic.py'
+            }
+        }
+
+        stage('Build and push Cassandra image to Harbor') {
+            when {
+                expression {
+                    def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
+                        changeSet.items.collectMany { item -> item.affectedPaths }
+                    }
+                    return currentBuild.number == 1 || changedPaths.any { path ->
+                            path.startsWith('src/data_source/cassandra/')
+                    }
+                }
+            }
+            steps {
+                script {
+                    def imageName = 'data-source-cassandra'
+                    def imageTag = "1.${env.BUILD_NUMBER}${env.BRANCH_NAME == 'dev' ? '-dev' : ''}"
+
+                    docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
+                        def image = docker.build(
+                            "${env.HARBOR_IMAGE}/${imageName}:${imageTag}",
+                            '-f src/data_source/cassandra/Dockerfile src/data_source/cassandra'
+                        )
+                        image.push()
+                    }
+                }
+            }
+        }
+    }
+}

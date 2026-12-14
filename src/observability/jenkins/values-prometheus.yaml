@@ -1,0 +1,12 @@
+controller:
+  # The chart's ServiceMonitor switch does not install the plugin itself.
+  # Keep the endpoint plugin explicit so /prometheus is available to scrape.
+  additionalPlugins:
+    - prometheus:873.v054598e6e84d
+  prometheus:
+    enabled: true
+    serviceMonitorNamespace: jenkins
+    serviceMonitorAdditionalLabels:
+      release: prometheus-stack
+    scrapeInterval: 30s
+    scrapeEndpoint: /prometheus/

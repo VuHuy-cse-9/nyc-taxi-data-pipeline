@@ -1,0 +1,110 @@
+trino:
+  fullnameOverride: trino
+  image:
+    repository: trinodb/trino
+    tag: "476"
+    pullPolicy: IfNotPresent
+
+  server:
+    workers: 0
+    node:
+      environment: development
+    dataDir: /data/trino
+    config:
+      query:
+        maxMemory: 4GB
+
+  coordinator:
+    jvm:
+      maxHeapSize: 4G
+      gcMethod:
+        type: UseG1GC
+        g1:
+          heapRegionSize: 32M
+    config:
+      nodeScheduler:
+        includeCoordinator: true
+      query:
+        maxMemoryPerNode: 2GB
+    resources:
+      requests:
+        cpu: "1"
+        memory: 5Gi
+      limits:
+        cpu: "2"
+        memory: 6Gi
+
+  additionalConfigProperties:
+    - http-server.process-forwarded=true
+
+  envFrom:
+    - secretRef:
+        name: trino-catalog-credentials
+    - secretRef:
+        name: trino-minio-endpoint
+
+  catalogs:
+    datamart: |
+      connector.name=postgresql
+      connection-url=jdbc:postgresql://datamart-postgres.storage-ns.svc.cluster.local:5432/${ENV:DATAMART_DB}
+      connection-user=${ENV:DATAMART_USER}
+      connection-password=${ENV:DATAMART_PASSWORD}
+    dwh: |
+      connector.name=delta_lake
+      hive.metastore.uri=thrift://hive-metastore.computing-ns.svc.cluster.local:9083
+      fs.native-s3.enabled=true
+      s3.endpoint=http://${ENV:MINIO_ENDPOINT}
+      s3.aws-access-key=${ENV:MINIO_ACCESS_KEY}
+      s3.aws-secret-key=${ENV:MINIO_SECRET_KEY}
+      s3.path-style-access=true
+      s3.region=us-east-1
+      delta.register-table-procedure.enabled=true
+    silver: |
+      connector.name=hive
+      hive.metastore.uri=thrift://hive-metastore.computing-ns.svc.cluster.local:9083
+      hive.recursive-directories=true
+      fs.native-s3.enabled=true
+      s3.endpoint=http://${ENV:MINIO_ENDPOINT}
+      s3.aws-access-key=${ENV:MINIO_ACCESS_KEY}
+      s3.aws-secret-key=${ENV:MINIO_SECRET_KEY}
+      s3.path-style-access=true
+      s3.region=us-east-1
+    cassandra: |
+      connector.name=cassandra
+      cassandra.contact-points=192.168.2.21
+      cassandra.load-policy.dc-aware.local-dc=datacenter1
+
+  jmx:
+    enabled: true
+    exporter:
+      enabled: true
+      image: bitnamilegacy/jmx-exporter:1.0.1
+      pullPolicy: IfNotPresent
+      port: 5556
+      configProperties: |
+        hostPort: localhost:9080
+        startDelaySeconds: 0
+        ssl: false
+        lowercaseOutputName: false
+        lowercaseOutputLabelNames: false
+        rules:
+          - pattern: ".*"
+
+  serviceMonitor:
+    enabled: true
+    coordinator:
+      enabled: true
+      labels:
+        release: prometheus-stack
+      interval: 30s
+    worker:
+      enabled: false
+
+  ingress:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: trino.localhost
+        paths:
+          - path: /
+            pathType: Prefix

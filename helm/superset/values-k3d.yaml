@@ -1,0 +1,105 @@
+superset:
+  fullnameOverride: superset
+  image:
+    repository: nyc-taxi-superset
+    tag: "6.0.0"
+    pullPolicy: IfNotPresent
+
+  secretEnv:
+    create: false
+  envFromSecret: superset-env
+  configMountPath: /app/pythonpath_docker
+
+  configOverrides:
+    nyc_taxi: |
+      import os
+      SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
+      WTF_CSRF_ENABLED = True
+      TALISMAN_ENABLED = False
+      SUPERSET_WEBSERVER_PORT = 8088
+      FEATURE_FLAGS = {
+          "DASHBOARD_NATIVE_FILTERS": True,
+          "DASHBOARD_CROSS_FILTERS": True,
+      }
+      from superset.stats_logger import StatsdStatsLogger
+      STATS_LOGGER = StatsdStatsLogger(
+          host=os.environ["SERVER_STATSD_HOST"],
+          port=int(os.environ["SERVER_STATSD_PORT"]),
+          prefix=os.environ["SERVER_STATSD_PREFIX"],
+      )
+
+  postgresql:
+    enabled: true
+    auth:
+      username: superset
+      database: superset
+      existingSecret: superset-db-auth
+    primary:
+      persistence:
+        enabled: true
+        storageClass: local-path
+        size: 5Gi
+
+  redis:
+    enabled: false
+  cache:
+    enabled: false
+
+  database:
+    host: superset-postgresql
+    port: 5432
+    user: superset
+    name: superset
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - superset.localhost
+    path: /
+    pathType: Prefix
+
+  init:
+    enabled: false
+    createAdmin: false
+    loadExamples: false
+
+  supersetNode:
+    replicas:
+      enabled: true
+      replicaCount: 1
+    command:
+      - /bin/sh
+      - -c
+      - exec /bin/sh /app/docker/bootstrap_superset_k8s.sh
+    resources:
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        cpu: "2"
+        memory: 4Gi
+
+  extraEnv:
+    SUPERSET_CONFIG_PATH: /app/pythonpath_docker/superset_config.py
+    PYTHONPATH: /app/pythonpath_docker
+    TRINO_HOST: trino.computing-ns.svc.cluster.local
+    TRINO_PORT: "8080"
+    TRINO_USERNAME: superset
+    TRINO_CATALOG: datamart
+    DATAMART_HOST: datamart-postgres.storage-ns.svc.cluster.local
+    DATAMART_PORT: "5432"
+    SERVER_STATSD_HOST: superset-statsd-exporter
+    SERVER_STATSD_PORT: "9125"
+    SERVER_STATSD_PREFIX: superset
+
+  supersetWorker:
+    replicas:
+      enabled: true
+      replicaCount: 0
+  supersetCeleryBeat:
+    enabled: false
+  supersetWebsockets:
+    enabled: false
+  supersetMcp:
+    enabled: false

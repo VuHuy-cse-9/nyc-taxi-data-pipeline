@@ -4,11 +4,75 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = [
-    "ipykernel>=6.30.1",
-    "minio>=7.2.16",
-    "pandas>=2.3.1",
-    "pydantic>=2.11.7",
-    "pyspark>=4.0.0",
-    "python-dotenv>=1.1.1",
+dependencies = []
+
+# Runtime dependencies are grouped by service so CI can install only test tools.
+[project.optional-dependencies]
+datasource = [
+    "cassandra-driver>=3.29.2", "pymongo>=4.4.1", "pandas>=2.1.4,<2.2",
+    "python-dotenv>=1.1.1", "psycopg[binary,pool]>=3.2.9"
+]
+batch = [
+    "minio>=7.2.16", "psycopg[binary,pool]>=3.2.9", "s3fs>=2025.10.0",
+    "pyarrow>=16.1.0", "pyspark-client==4.0.2", "pandas>=2.1.4,<2.2",
+    "python-dotenv>=1.1.1", "pydantic-settings>=2.7.1"
+]
+orchestrator = [
+    "apache-airflow==3.0.6",
+    "apache-airflow-providers-docker>=4.4.0",
+]
+stream = [
+    "aiokafka>=0.12.0", "apache-flink>=2.1.0", "pandas>=2.1.4,<2.2",
+    "python-dotenv>=1.1.1"
+]
+feature-store = [
+    "feast[postgres,redis,trino]>=0.47.0", "sqlalchemy>=2.0", "psycopg[binary]>=3.2",
+    "pydantic>=2.11.7", "pydantic-settings>=2.7.1"
+]
+dashboard = ["apache-superset[postgres,trino]==6.0.0; python_version >= '3.10'"]
+inference = [
+    "fastapi>=0.115", "uvicorn[standard]>=0.30", "scikit-learn>=1.4",
+    "joblib>=1.3", "pandas>=2.2", "pydantic>=2.11.7",
+    "feast[postgres,redis]>=0.47.0", "psycopg[binary]>=3.2"
+]
+
+[dependency-groups]
+test = ["pytest>=8.3"]
+test-feature-store = [
+    { include-group = "test" },
+    "pydantic>=2.11.7"
+]
+
+[tool.uv]
+conflicts = [
+    [
+      { extra = "batch" },
+      { extra = "stream" },
+      { extra = "feature-store" },
+      { extra = "dashboard" }
+    ],
+    [
+      { extra = "feature-store" },
+      { extra = "orchestrator" }
+    ],
+    [
+      { extra = "dashboard" },
+      { extra = "orchestrator" }
+    ],
+    [
+      { extra = "inference" },
+      { extra = "datasource" }
+    ],
+    [
+      { extra = "inference" },
+      { extra = "batch" }
+    ],
+    [
+      { extra = "inference" },
+      { extra = "stream" }
+    ],
+    [
+      { extra = "inference" },
+      { extra = "dashboard" }
+    ],
 ]

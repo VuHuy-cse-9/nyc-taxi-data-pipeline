@@ -1,0 +1,25 @@
+postgres:
+  image: postgres:17
+  storageClass: local-path
+  storageSize: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+metastore:
+  image: harbor.code-repository.services.local:5000/nyc-data-platform/hive-metastore:3.1.3-e.15
+  replicas: 1
+  warehouseDir: s3://data-warehouse/
+  s3Endpoint: http://minio.storage-ns.svc.cluster.local:9000
+  minioPathStyleAccess: "true"
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi

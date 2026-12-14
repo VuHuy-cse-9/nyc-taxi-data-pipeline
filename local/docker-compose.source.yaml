@@ -1,0 +1,199 @@
+networks:
+  doan_nyc_network:
+    external: true
+  k3d_data_platform_network:
+    external: true
+    name: k3d-data-platform-cluster
+
+services:
+  green_taxi_datasource:
+    image: postgres:15
+    container_name: green_taxi_datasource
+    command: ['postgres', '-c', 'wal_level=logical']
+    ports:
+      - "10001:5432"
+    environment:
+      - POSTGRES_DB=${DATASOURCE1_DB:?Set DATASOURCE1_DB in .env}
+      - POSTGRES_USER=${DATASOURCE1_USER:?Set DATASOURCE1_USER in .env}
+      - POSTGRES_PASSWORD=${DATASOURCE1_PASSWORD:?Set DATASOURCE1_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - doan_nyc_network
+
+
+  yellow_taxi_datasource:
+    image: cassandra-nyc:1.0.0
+    container_name: yellow_taxi_datasource
+    build:
+      context: ./src/data_source/cassandra
+    environment:
+      # Development-only sizing: the heap is smaller than Cassandra's
+      # production guidance so the complete database container fits in 1 GiB.
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+      MAX_DIRECT_MEMORY_SIZE: 128M
+    mem_limit: 1g
+    ports:
+      - 9042:9042
+    networks:
+      - doan_nyc_network
+      - k3d_data_platform_network
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES' 127.0.0.1 9042 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    volumes:
+      - cassandra_data:/var/lib/cassandra
+
+  cassandra_cdc:
+    image: cassandra-nyc:1.0.0
+    container_name: yellow_taxi_cdc
+    build:
+      context: ./src/data_source/cassandra
+    command: ["/debezium/cdc-startup-script.sh"]
+    environment:
+      # Share Cassandra's network namespace so its loopback-advertised address
+      # remains reachable by the connector, as it was before the process split.
+      CASSANDRA_HOSTS: 127.0.0.1
+      DEBEZIUM_JAVA_OPTS: "-Xms128M -Xmx512M"
+      KAFKA_PRODUCER_BOOTSTRAP_SERVERS: ${KAFKA_PRODUCER_BOOTSTRAP_SERVERS:-k3d-data-platform-cluster-server-0:30092}
+    mem_limit: 1g
+    network_mode: "service:yellow_taxi_datasource"
+    volumes:
+      # The connector reads Cassandra's CDC commit logs from this volume.
+      - cassandra_data:/var/lib/cassandra
+    depends_on:
+      yellow_taxi_datasource:
+        condition: service_healthy
+
+  fhvhv_taxi_datasource:
+    image: mongodb/mongodb-community-server:7.0.30-ubi9
+    container_name: fhvhv_taxi_datasource
+    ports:
+      - 27017:27017
+    command:
+      - mongod
+      - --config
+      - /etc/mongod.conf
+      - --replSet
+      - rs0
+    volumes:
+      - mongodb_data:/data/db
+      - ./src/data_source/mongodb/mongod.conf:/etc/mongod.conf:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "if (db.adminCommand('ping').ok !== 1) quit(1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      doan_nyc_network:
+        aliases:
+          # Retain compatibility with volumes initialized with this old alias.
+          - datasource3
+
+  mongo_replica_set_init:
+    image: mongodb/mongodb-community-server:7.0.30-ubi9
+    environment:
+      MONGO_REPLICA_ADVERTISED_HOST: ${K8S_SOURCE_DB_HOST:?Set K8S_SOURCE_DB_HOST in .env to an address reachable from Kubernetes}
+    entrypoint: ["mongosh", "mongodb://fhvhv_taxi_datasource:27017/admin", "--file", "/init-replica-set.js"]
+    volumes:
+      - ./src/data_source/mongodb/init-replica-set.js:/init-replica-set.js:ro
+    networks:
+      - doan_nyc_network
+    depends_on:
+      fhvhv_taxi_datasource:
+        condition: service_healthy
+    restart: "no"
+
+  # GENERATOR
+  green_taxi_generator:
+    build:
+      context: ./src/data_source/generator/datasource1
+    environment:
+        DATASOURCE1_HOST: green_taxi_datasource
+        DATASOURCE1_PORT: 5432
+        DATASOURCE1_DB: ${DATASOURCE1_DB}
+        DATASOURCE1_USER: ${DATASOURCE1_USER}
+        DATASOURCE1_PASSWORD: ${DATASOURCE1_PASSWORD}
+    volumes:
+      - ./datasets:/data
+    networks:
+      - doan_nyc_network
+    depends_on:
+      - green_taxi_datasource
+
+  yellow_taxi_generator:
+    build:
+      context: ./src/data_source/generator/datasource2
+    environment:
+      DATASOURCE2_HOST: yellow_taxi_datasource
+      RESET_CASSANDRA_TABLE: ${RESET_CASSANDRA_TABLE:-false}
+    volumes:
+      - ./datasets:/data
+    networks:
+      - doan_nyc_network
+    depends_on:
+      - yellow_taxi_datasource
+
+  fhvhv_taxi_generator:
+    build:
+      context: ./src/data_source/generator/datasource3
+    environment:
+        DATASOURCE3_HOST: fhvhv_taxi_datasource
+        DATASOURCE3_PORT: 27017
+    volumes:
+      - ./datasets:/data
+    networks:
+      - doan_nyc_network
+    depends_on:
+      mongo_replica_set_init:
+        condition: service_completed_successfully
+
+  debezium_source_connectors:
+    build:
+      context: ./src/online_pipeline/debezium
+    entrypoint: ["python", "/app/submit_source_connectors.py"]
+    environment:
+      DEBEZIUM_CONNECT_URL: http://host.docker.internal:8080
+      DEBEZIUM_CONNECT_HOST: debezium-connect.localhost
+      K8S_SOURCE_DB_HOST: ${K8S_SOURCE_DB_HOST:?Set K8S_SOURCE_DB_HOST in .env to an address reachable from Kubernetes}
+      DATASOURCE1_DB: ${DATASOURCE1_DB:?Set DATASOURCE1_DB in .env}
+      DATASOURCE1_USER: ${DATASOURCE1_USER:?Set DATASOURCE1_USER in .env}
+      DATASOURCE1_PASSWORD: ${DATASOURCE1_PASSWORD:?Set DATASOURCE1_PASSWORD in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - doan_nyc_network
+    depends_on:
+      green_taxi_datasource:
+        condition: service_healthy
+      mongo_replica_set_init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  online_feature_sink_connector:
+    build:
+      context: ./src/online_pipeline/debezium
+    container_name: online_feature_sink_connector
+    entrypoint: ["python", "/app/submit_online_feature_sink.py"]
+    environment:
+      KAFKA_CONNECT_URL: http://host.docker.internal:8080
+      KAFKA_CONNECT_HOST: kafka-connect.localhost
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - doan_nyc_network
+    depends_on:
+      debezium_source_connectors:
+        condition: service_completed_successfully
+    restart: "no"
+
+volumes:
+  cassandra_data:
+  mongodb_data:

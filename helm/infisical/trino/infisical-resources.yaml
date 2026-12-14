@@ -1,0 +1,57 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical
+  namespace: computing-ns
+spec:
+  address: http://infisical-infisical.secret-management.svc.cluster.local:8080/api
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: datamart
+  namespace: computing-ns
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: computing-ns
+  method: universal
+  universal:
+    clientIdRef:
+      name: trino-infisical-auth
+      namespace: computing-ns
+      key: clientId
+    clientSecretRef:
+      name: trino-infisical-auth
+      namespace: computing-ns
+      key: clientSecret
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: datamart-credentials
+  namespace: computing-ns
+spec:
+  infisicalAuthRef:
+    name: datamart
+    namespace: computing-ns
+  sources:
+    - projectSlug: data-platform-storage-vs-z0
+      environmentSlug: dev
+      secretPath: /
+  syncOptions:
+    refreshInterval: 1m
+  targets:
+    - name: trino-datamart-credentials
+      namespace: computing-ns
+      kind: Secret
+      creationPolicy: Owner
+      secretType: Opaque
+      template:
+        engineVersion: v1
+        data:
+          DATAMART_DB: '{{ .postgres_golden_db.Value }}'
+          DATAMART_ENDPOINT: datamart-postgres.storage-ns.svc.cluster.local
+          DATAMART_PASSWORD: '{{ .postgres_golden_password.Value }}'
+          DATAMART_PORT: '{{ .postgres_golden_port.Value }}'
+          DATAMART_USER: '{{ .postgres_golden_user.Value }}'

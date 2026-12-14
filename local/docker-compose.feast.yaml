@@ -1,0 +1,122 @@
+networks:
+  doan_nyc_network:
+    external: true
+
+volumes:
+  feast_redis_data:
+  feast_registry_data:
+
+x-feast-server-image: &feast_server_image
+  build:
+    context: .
+    dockerfile: src/development/feature_store/Dockerfile
+  image: feast-feature-server:latest
+
+services:
+  feast-redis:
+    image: redis:7
+    container_name: feast-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - feast_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - doan_nyc_network
+
+  feast-registry-db:
+    image: postgres:16
+    container_name: feast-registry-db
+    environment:
+      POSTGRES_DB: ${FEAST_REGISTRY_DB:-feast_registry}
+      POSTGRES_USER: ${FEAST_REGISTRY_USER:-feast_registry_user}
+      POSTGRES_PASSWORD: ${FEAST_REGISTRY_PASSWORD:-feast_registry_password}
+    ports:
+      - "5435:5432"
+    volumes:
+      - feast_registry_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${FEAST_REGISTRY_USER:-feast_registry_user} -d ${FEAST_REGISTRY_DB:-feast_registry}",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - doan_nyc_network
+
+  feast-init:
+    <<: *feast_server_image
+    command: ["feast", "apply"]
+    working_dir: /app/feature_repo
+    environment: &feast_server_environment
+      FEAST_REPO_PATH: /app/feature_repo
+      FEAST_PROJECT: nyc_taxi
+      FEAST_PROVIDER: local
+      FEAST_REGISTRY_TYPE: sql
+      FEAST_REGISTRY_URL: postgresql://${FEAST_REGISTRY_USER:-feast_registry_user}:${FEAST_REGISTRY_PASSWORD:-feast_registry_password}@${FEAST_REGISTRY_ENDPOINT:-feast-registry-db}:${FEAST_REGISTRY_PORT:-5432}/${FEAST_REGISTRY_DB:-feast_registry}
+      FEAST_OFFLINE_STORE_TYPE: trino
+      FEAST_TRINO_HOST: ${FEAST_TRINO_HOST:-trino}
+      FEAST_TRINO_PORT: ${FEAST_TRINO_PORT:-8080}
+      FEAST_TRINO_CATALOG: ${FEAST_TRINO_CATALOG:-silver}
+      FEAST_TRINO_USER: ${FEAST_TRINO_USER:-feast}
+      FEAST_TRINO_DATASET: ${FEAST_TRINO_DATASET:-default}
+      FEAST_ONLINE_STORE_TYPE: redis
+      FEAST_ONLINE_STORE: feast-redis:6379
+      FEAST_KEY_TTL_SECONDS: "31536000"
+    depends_on:
+      feast-redis:
+        condition: service_healthy
+      feast-registry-db:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - doan_nyc_network
+
+  feast-registry-server:
+    <<: *feast_server_image
+    command: ["feast", "serve_registry", "--host", "0.0.0.0", "--port", "6570"]
+    working_dir: /app/feature_repo
+    environment: *feast_server_environment
+    ports:
+      - "6570:6570"
+    depends_on:
+      feast-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks:
+      - doan_nyc_network
+
+  feast-online-server:
+    <<: *feast_server_image
+    command: ["feast", "serve", "--host", "0.0.0.0", "--port", "6566"]
+    working_dir: /app/feature_repo
+    environment: *feast_server_environment
+    ports:
+      - "6566:6566"
+    depends_on:
+      feast-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks:
+      - doan_nyc_network
+
+  feast-offline-server:
+    <<: *feast_server_image
+    command: ["feast", "serve_offline", "--host", "0.0.0.0", "--port", "8815"]
+    working_dir: /app/feature_repo
+    environment: *feast_server_environment
+    ports:
+      - "8815:8815"
+    depends_on:
+      feast-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks:
+      - doan_nyc_network

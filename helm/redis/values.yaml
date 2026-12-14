@@ -1,0 +1,41 @@
+nameOverride: ""
+fullnameOverride: ""
+image:
+  repository: redis
+  tag: 7.4.2-alpine
+  pullPolicy: IfNotPresent
+replicaCount: 1
+service:
+  port: 6379
+persistence:
+  enabled: true
+  storageClassName: local-path
+  size: 8Gi
+  accessModes:
+    - ReadWriteOnce
+# This is a private, single-node development profile. Keep Redis ClusterIP-only.
+auth:
+  enabled: false
+  existingSecret: ""
+  passwordKey: redis-password
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 1Gi
+podSecurityContext:
+  fsGroup: 999
+  fsGroupChangePolicy: OnRootMismatch
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 999
+  runAsGroup: 999
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+nodeSelector: {}
+tolerations: []
+affinity: {}

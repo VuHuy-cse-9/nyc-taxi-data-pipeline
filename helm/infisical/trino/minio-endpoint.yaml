@@ -1,0 +1,25 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: minio-endpoint
+  namespace: computing-ns
+spec:
+  infisicalAuthRef:
+    name: datamart
+    namespace: computing-ns
+  sources:
+    - projectSlug: data-platform-storage-vs-z0
+      environmentSlug: dev
+      secretPath: /
+  syncOptions:
+    refreshInterval: 1m
+  targets:
+    - name: trino-minio-endpoint
+      namespace: computing-ns
+      kind: Secret
+      creationPolicy: Owner
+      secretType: Opaque
+      template:
+        engineVersion: v1
+        data:
+          MINIO_ENDPOINT: minio.storage-ns.svc.cluster.local:9000

@@ -1,0 +1,138 @@
+{
+  "title": "Application Services Logs",
+  "description": "Application container logs across workload namespaces. Kubernetes, Elastic, monitoring, and ingress namespaces are excluded from the panels by default.",
+  "time_range": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 12
+      },
+      "type": "vis",
+      "config": {
+        "type": "xy",
+        "title": "Application log volume over time",
+        "layers": [
+          {
+            "type": "line",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM kubernetes-logs-* | WHERE kubernetes.namespace IS NOT NULL AND kubernetes.namespace.keyword NOT IN (\"kube-system\", \"kube-public\", \"kube-node-lease\", \"elastic-system\", \"logging\", \"monitoring\", \"nginx-ingress\") | STATS events = COUNT(*) BY time_bucket = BUCKET(@timestamp, 1 minute) | SORT time_bucket"
+            },
+            "x": {
+              "column": "time_bucket"
+            },
+            "y": [
+              {
+                "column": "events"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "grid": {
+        "x": 24,
+        "y": 0,
+        "w": 24,
+        "h": 12
+      },
+      "type": "vis",
+      "config": {
+        "type": "xy",
+        "title": "Log events by namespace",
+        "layers": [
+          {
+            "type": "bar_stacked",
+            "data_source": {
+              "type": "esql",
+              "query": "FROM kubernetes-logs-* | WHERE kubernetes.namespace IS NOT NULL AND kubernetes.namespace.keyword NOT IN (\"kube-system\", \"kube-public\", \"kube-node-lease\", \"elastic-system\", \"logging\", \"monitoring\", \"nginx-ingress\") | STATS events = COUNT(*) BY kubernetes.namespace.keyword | SORT events DESC | LIMIT 20"
+            },
+            "x": {
+              "column": "kubernetes.namespace.keyword"
+            },
+            "y": [
+              {
+                "column": "events"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "grid": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 14
+      },
+      "type": "vis",
+      "config": {
+        "type": "data_table",
+        "title": "Recent application errors",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM kubernetes-logs-* | WHERE kubernetes.namespace IS NOT NULL AND kubernetes.namespace.keyword NOT IN (\"kube-system\", \"kube-public\", \"kube-node-lease\", \"elastic-system\", \"logging\", \"monitoring\", \"nginx-ingress\") AND message RLIKE \"(?i).*(error|exception|fatal).*\" | KEEP @timestamp, kubernetes.namespace, kubernetes.pod.name, kubernetes.container.name, message | SORT @timestamp DESC | LIMIT 100"
+        },
+        "rows": [
+          {
+            "column": "@timestamp"
+          },
+          {
+            "column": "kubernetes.namespace"
+          },
+          {
+            "column": "kubernetes.pod.name"
+          },
+          {
+            "column": "kubernetes.container.name"
+          },
+          {
+            "column": "message"
+          }
+        ]
+      }
+    },
+    {
+      "grid": {
+        "x": 24,
+        "y": 12,
+        "w": 24,
+        "h": 14
+      },
+      "type": "vis",
+      "config": {
+        "type": "data_table",
+        "title": "Recent application logs",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM kubernetes-logs-* | WHERE kubernetes.namespace IS NOT NULL AND kubernetes.namespace.keyword NOT IN (\"kube-system\", \"kube-public\", \"kube-node-lease\", \"elastic-system\", \"logging\", \"monitoring\", \"nginx-ingress\") | KEEP @timestamp, kubernetes.namespace, kubernetes.pod.name, kubernetes.container.name, message | SORT @timestamp DESC | LIMIT 100"
+        },
+        "rows": [
+          {
+            "column": "@timestamp"
+          },
+          {
+            "column": "kubernetes.namespace"
+          },
+          {
+            "column": "kubernetes.pod.name"
+          },
+          {
+            "column": "kubernetes.container.name"
+          },
+          {
+            "column": "message"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: nyc-taxi-hive-metastore
+description: Hive Metastore and PostgreSQL backing store for the data platform
+type: application
+version: 0.1.0
+appVersion: "3.1.3-e.15"

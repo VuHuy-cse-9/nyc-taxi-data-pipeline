@@ -1,0 +1,80 @@
+# Local k3d settings for the upstream Jenkins Helm chart.
+# The k3d load balancer already maps host port 8080 to the nginx ingress
+# controller's HTTP NodePort.
+controller:
+  # Match the existing Compose controller before restoring its JENKINS_HOME.
+  image:
+    tag: "2.590"
+    pullPolicy: IfNotPresent
+  jenkinsUrl: "http://jenkins.localhost:8080/"
+  numExecutors: 0
+  serviceType: ClusterIP
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hostName: jenkins.localhost
+    path: /
+    pathType: Prefix
+
+persistence:
+  enabled: true
+  storageClass: local-path
+  size: 8Gi
+
+# The Kubernetes plugin creates one temporary pod per build. Four pods preserve
+# the current four-way build concurrency; the label matches each Jenkinsfile.
+agent:
+  enabled: true
+  namespace: jenkins
+  # This identity is bound to application namespaces in deployer-rbac.yaml.
+  # The Jenkins controller retains its separate identity for scheduling agents.
+  serviceAccount: jenkins-deployer
+  customJenkinsLabels:
+    - build-agent-group
+  containerCap: 4
+  instanceCap: 4
+  alwaysPullImage: false
+  image:
+    registry: harbor.code-repository.services.local:5000
+    repository: nyc-data-platform/jenkins-k8s-agent
+    tag: "2.590-helm"
+  imagePullSecretName: harbor-image-pull
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  envVars:
+    - name: DOCKER_HOST
+      value: tcp://localhost:2375
+    - name: DOCKER_TLS_CERTDIR
+      value: '""'
+  yamlMergeStrategy: merge
+  additionalContainers:
+    - sideContainerName: docker
+      image:
+        repository: docker
+        tag: 28.1.1-dind
+      command: dockerd-entrypoint.sh
+      args: --tls=false --insecure-registry=harbor.code-repository.services.local:5000
+      privileged: true
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: "2"
+          memory: 4Gi
+serviceAccountAgent:
+  create: true
+  name: jenkins-deployer
+  automountServiceAccountToken: true

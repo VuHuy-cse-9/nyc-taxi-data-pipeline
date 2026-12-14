@@ -1,0 +1,31 @@
+{
+  "description": "Fill missing Kubernetes container metadata and log level on Filebeat events",
+  "processors": [
+    {
+      "grok": {
+        "if": "ctx.kubernetes?.namespace == null || ctx.kubernetes?.pod?.name == null || ctx.kubernetes?.container?.name == null || ctx.kubernetes?.container?.id == null",
+        "field": "log.file.path",
+        "patterns": ["^/var/log/containers/%{DATA:_tmp_k8s_pod}_%{DATA:_tmp_k8s_namespace}_%{DATA:_tmp_k8s_container}-%{DATA:_tmp_k8s_id}\\.log$"],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    },
+    {"set": {"field": "kubernetes.pod.name", "copy_from": "_tmp_k8s_pod", "override": false, "ignore_empty_value": true}},
+    {"set": {"field": "kubernetes.namespace", "copy_from": "_tmp_k8s_namespace", "override": false, "ignore_empty_value": true}},
+    {"set": {"field": "kubernetes.container.name", "copy_from": "_tmp_k8s_container", "override": false, "ignore_empty_value": true}},
+    {"set": {"field": "kubernetes.container.id", "copy_from": "_tmp_k8s_id", "override": false, "ignore_empty_value": true}},
+    {"remove": {"field": ["_tmp_k8s_pod", "_tmp_k8s_namespace", "_tmp_k8s_container", "_tmp_k8s_id"], "ignore_missing": true}},
+    {
+      "grok": {
+        "if": "ctx.log?.level == null",
+        "field": "message",
+        "patterns": [
+          "(?i)(?:^|[[:space:]])level[=:][[:space:]]*\"?%{LOGLEVEL:log.level}",
+          "(?i)\\b%{LOGLEVEL:log.level}\\b"
+        ],
+        "ignore_missing": true,
+        "ignore_failure": true
+      }
+    }
+  ]
+}

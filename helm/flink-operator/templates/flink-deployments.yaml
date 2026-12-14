@@ -1,0 +1,71 @@
+{{- range .Values.flink.jobs }}
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: {{ .name }}
+  labels:
+    app.kubernetes.io/part-of: nyc-taxi-streaming
+spec:
+  image: {{ $.Values.flink.image | quote }}
+  flinkVersion: {{ $.Values.flink.version }}
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: {{ $.Values.flink.resources.taskManager.slots | quote }}
+    parallelism.default: "1"
+    execution.checkpointing.dir: {{ printf "file:///opt/flink/savepoints/%s/checkpoints" .name | quote }}
+    execution.checkpointing.savepoint-dir: {{ printf "file:///opt/flink/savepoints/%s" .name | quote }}
+    table.local-time-zone: America/New_York
+    restart-strategy.type: {{ $.Values.flink.restartStrategy.type | quote }}
+    restart-strategy.exponential-delay.initial-backoff: {{ $.Values.flink.restartStrategy.initialBackoff | quote }}
+    restart-strategy.exponential-delay.max-backoff: {{ $.Values.flink.restartStrategy.maxBackoff | quote }}
+    restart-strategy.exponential-delay.backoff-multiplier: {{ $.Values.flink.restartStrategy.backoffMultiplier | quote }}
+    restart-strategy.exponential-delay.reset-backoff-threshold: {{ $.Values.flink.restartStrategy.resetBackoffThreshold | quote }}
+    restart-strategy.exponential-delay.jitter-factor: {{ $.Values.flink.restartStrategy.jitterFactor | quote }}
+    metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+    metrics.reporter.prom.port: {{ $.Values.monitoring.flinkPort | quote }}
+  restartNonce: {{ $.Values.flink.restartNonce }}
+  podTemplate:
+    spec:
+      imagePullSecrets:
+        - name: harbor-image-pull
+      volumes:
+        - name: savepoints
+          persistentVolumeClaim:
+            claimName: taxi-flink-savepoints
+      containers:
+        - name: flink-main-container
+          volumeMounts:
+            - name: savepoints
+              mountPath: /opt/flink/savepoints
+          ports:
+            - name: metrics
+              containerPort: {{ $.Values.monitoring.flinkPort }}
+              protocol: TCP
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: {{ $.Values.flink.kafkaBootstrapServers | quote }}
+            - name: SCHEMA_REGISTRY_HOST_PORT
+              value: {{ $.Values.flink.schemaRegistryHostPort | quote }}
+  jobManager:
+    resources:
+      requests:
+        cpu: {{ $.Values.flink.resources.jobManager.cpu | quote }}
+        memory: {{ .jobManagerMemory | default $.Values.flink.resources.jobManager.memory | quote }}
+  taskManager:
+    resources:
+      requests:
+        cpu: {{ $.Values.flink.resources.taskManager.cpu | quote }}
+        memory: {{ .taskManagerMemory | default $.Values.flink.resources.taskManager.memory | quote }}
+  job:
+    jarURI: local:///opt/flink/opt/flink-python-2.2.0.jar
+    entryClass: org.apache.flink.client.python.PythonDriver
+    args:
+      - -pyclientexec
+      - /usr/bin/python3
+      - -py
+      - /opt/flink/usrlib/stream_engine/{{ .script }}
+    parallelism: 1
+    upgradeMode: savepoint
+    state: running
+---
+{{- end }}

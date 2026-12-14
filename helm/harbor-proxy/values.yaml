@@ -1,0 +1,24 @@
+replicaCount: 1
+
+image:
+  repository: alpine/socat
+  tag: "1.8.1.3"
+  pullPolicy: IfNotPresent
+
+harbor:
+  host: 172.18.0.1
+  port: 5000
+
+service:
+  type: NodePort
+  clusterIP: ""
+  port: 5000
+  nodePort: 30500
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi

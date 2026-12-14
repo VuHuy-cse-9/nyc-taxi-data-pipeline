@@ -1,0 +1,6 @@
+dependencies:
+- name: superset
+  repository: https://apache.github.io/superset
+  version: 0.22.8
+digest: sha256:c76b4c38cea68e7f44a592dc4ec81e62074b10def8a53e942efa5c8b4bf5849f
+generated: "2026-11-24T21:35:24.298268433+07:00"

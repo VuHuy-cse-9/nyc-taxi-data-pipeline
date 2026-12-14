@@ -1,0 +1,21 @@
+{
+  "id": null,
+  "uid": "debezium-connect-overview",
+  "title": "Debezium Connect Overview",
+  "tags": ["debezium", "kafka-connect", "cdc", "monitoring"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "editable": true,
+  "panels": [
+    {"id":1,"title":"Connect worker API status","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":0,"y":0},"targets":[{"refId":"A","expr":"max(debezium_connect_worker_api_up{job=\"debezium-connect-exporter\"})","legendFormat":"REST API"}],"fieldConfig":{"defaults":{"min":0,"max":1,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":2,"title":"Connectors","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":6,"y":0},"targets":[{"refId":"A","expr":"count(debezium_connect_connector_status{job=\"debezium-connect-exporter\"})","legendFormat":"connectors"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":3,"title":"Failed connectors","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":12,"y":0},"targets":[{"refId":"A","expr":"sum(debezium_connect_connector_status{job=\"debezium-connect-exporter\",status=\"FAILED\"}) or vector(0)","legendFormat":"failed"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":4,"title":"Tasks","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":5,"w":6,"x":18,"y":0},"targets":[{"refId":"A","expr":"sum(debezium_connect_connector_tasks{job=\"debezium-connect-exporter\"})","legendFormat":"tasks"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"reduceOptions":{"calcs":["lastNotNull"],"values":false},"colorMode":"value","graphMode":"area"}},
+    {"id":5,"title":"Connector state","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":9,"w":12,"x":0,"y":5},"targets":[{"refId":"A","expr":"debezium_connect_connector_status{job=\"debezium-connect-exporter\"}","legendFormat":"{{connector}}: {{status}}"}],"fieldConfig":{"defaults":{"min":0,"max":1,"unit":"short"},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":6,"title":"Task state","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":9,"w":12,"x":12,"y":5},"targets":[{"refId":"A","expr":"debezium_connect_task_status{job=\"debezium-connect-exporter\"}","legendFormat":"{{connector}} task {{task}}: {{status}}"}],"fieldConfig":{"defaults":{"min":0,"max":1,"unit":"short"},"overrides":[]},"options":{"legend":{"displayMode":"table","placement":"bottom"},"tooltip":{"mode":"multi"}}},
+    {"id":7,"title":"Task count by connector","type":"timeseries","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":14},"targets":[{"refId":"A","expr":"debezium_connect_connector_tasks{job=\"debezium-connect-exporter\"}","legendFormat":"{{connector}}"}],"fieldConfig":{"defaults":{"min":0,"unit":"short"},"overrides":[]},"options":{"legend":{"displayMode":"list","placement":"bottom"},"tooltip":{"mode":"multi"}}}
+  ]
+}

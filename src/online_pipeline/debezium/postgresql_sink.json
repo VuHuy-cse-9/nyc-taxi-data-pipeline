@@ -1,0 +1,17 @@
+{
+  "name": "online-feature-sink",
+  "config": {
+      "name": "online-feature-sink",
+      "connector.class": "io.confluent.connect.jdbc.JdbcSinkConnector",
+      "connection.url": "jdbc:postgresql://${DATAMART_ENDPOINT}:${DATAMART_PORT}/${DATAMART_DB}",
+      "connection.user": "${DATAMART_USER}",
+      "connection.password": "${DATAMART_PASSWORD}",
+      "topics": "online-feature",
+      "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "key.converter.schemas.enable": "false",
+      "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "value.converter.schemas.enable": "true",
+      "auto.create": "true",
+      "table.name.format": "online_feature"
+  }
+}

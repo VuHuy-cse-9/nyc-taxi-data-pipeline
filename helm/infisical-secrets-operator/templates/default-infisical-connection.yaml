@@ -1,0 +1,32 @@
+{{- if .Values.defaultInfisicalConnection.enabled }}
+{{- include "secrets-operator.validateDefaultNamespace" (dict "ctx" . "value" "defaultInfisicalConnection") }}
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: default
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "secrets-operator.labels" . | nindent 4 }}
+  {{- if .Values.defaultResourcesHelmHooks }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "1"
+  {{- end }}
+spec:
+  {{- with .Values.defaultInfisicalConnection.address }}
+  address: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.defaultInfisicalConnection.tls }}
+  {{- if and .caCertificate .caCertificate.name }}
+  tls:
+    caCertificate:
+      name: {{ .caCertificate.name | quote }}
+      {{- with .caCertificate.namespace }}
+      namespace: {{ . | quote }}
+      {{- end }}
+      {{- with .caCertificate.key }}
+      key: {{ . | quote }}
+      {{- end }}
+  {{- end }}
+  {{- end }}
+{{- end }}

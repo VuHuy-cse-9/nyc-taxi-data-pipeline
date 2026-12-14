@@ -1,0 +1,99 @@
+pipeline {
+    agent { label 'build-agent-group' }
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        withFolderProperties()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: "*/${env.BRANCH_NAME ?: env.GITHUB_BRANCH ?: 'main'}"]],
+                    userRemoteConfigs: [[
+                        url: 'https://github.com/VuHuy-cse-9/nyc-taxi-data-pipeline.git',
+                        credentialsId: env.GITHUB_CREDENTIALS_ID
+                    ]]
+                ])
+            }
+        }
+
+        stage('Pytest') {
+            steps {
+                sh 'uv sync --locked --no-default-groups --no-install-project --group test-feature-store'
+                sh 'uv run --no-sync pytest tests/development/feature_store/test_schema.py'
+            }
+        }
+
+        stage('Build and push image') {
+            when {
+                expression {
+                    def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
+                        changeSet.items.collectMany { item -> item.affectedPaths }
+                    }
+                    return currentBuild.number == 1 || changedPaths.any { path ->
+                            path.startsWith('src/development/feature_store/') ||
+                            path == 'src/development/feature_store/Jenkinsfile' ||
+                            path.startsWith('helm/feast-api/')
+                    }
+                }
+            }
+            steps {
+                script {
+                    def imageName = 'development-feature-store'
+                    def imageTag = "1.${env.BUILD_NUMBER}${env.BRANCH_NAME == 'dev' ? '-dev' : ''}"
+
+                    docker.withRegistry(env.HARBOR_REGISTRY_URL, env.HARBOR_CREDENTIALS_ID) {
+                        def image = docker.build(
+                            "${env.HARBOR_IMAGE}/${imageName}:${imageTag}",
+                            '-f src/development/feature_store/Dockerfile .'
+                        )
+                        image.push()
+                        // The dev multibranch job publishes the shared release tag
+                        // consumed by both the Feast API and Airflow materializer.
+                        if (env.BRANCH_NAME == 'dev') {
+                            image.push('dev')
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Deploy Feast API to Kubernetes') {
+            when {
+                allOf {
+                    expression {
+                        // Only the Multibranch dev job owns deployment. The retained
+                        // single-branch job may still build and publish version tags.
+                        env.BRANCH_NAME == 'dev'
+                    }
+                    expression {
+                        def changedPaths = currentBuild.changeSets.collectMany { changeSet ->
+                            changeSet.items.collectMany { item -> item.affectedPaths }
+                        }
+                        return currentBuild.number == 1 || changedPaths.any { path ->
+                            path.startsWith('src/development/feature_store/') ||
+                                path == 'src/development/feature_store/Jenkinsfile' ||
+                                path.startsWith('helm/feast-api/')
+                        }
+                    }
+                }
+            }
+            steps {
+                sh """
+                    helm upgrade --install feast-api helm/feast-api \\
+                      --namespace feature-serving-ns \\
+                      --values helm/feast-api/values.yaml \\
+                      --values helm/feast-api/values-k3d.yaml \\
+                      --set-string image.tag=dev \\
+                      --set-string rolloutId=${env.BUILD_NUMBER} \\
+                      --set imagePullSecrets[0].name=harbor-image-pull \\
+                      --atomic --wait --timeout 10m
+                """
+            }
+        }
+    }
+}

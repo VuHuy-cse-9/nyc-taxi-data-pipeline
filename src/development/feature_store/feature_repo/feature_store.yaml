@@ -1,0 +1,22 @@
+project: ${FEAST_PROJECT}
+provider: ${FEAST_PROVIDER}
+
+registry:
+  registry_type: ${FEAST_REGISTRY_TYPE}
+  path: ${FEAST_REGISTRY_URL}
+
+offline_store:
+  type: ${FEAST_OFFLINE_STORE_TYPE}
+  host: ${FEAST_TRINO_HOST}
+  port: ${FEAST_TRINO_PORT}
+  catalog: ${FEAST_TRINO_CATALOG}
+  user: ${FEAST_TRINO_USER}
+  dataset: ${FEAST_TRINO_DATASET}
+  connector:
+    type: hive
+    file_format: parquet
+
+online_store:
+  type: ${FEAST_ONLINE_STORE_TYPE}
+  connection_string: ${FEAST_ONLINE_STORE}
+  key_ttl_seconds: ${FEAST_KEY_TTL_SECONDS}

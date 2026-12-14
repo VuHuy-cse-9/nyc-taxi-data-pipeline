@@ -1,0 +1,28 @@
+networks:
+  doan_nyc_network:
+    external: true
+
+services:
+  ride-forecaster-api:
+    build:
+      context: .
+      dockerfile: src/development/ride_forcaster_app/Dockerfile
+    image: ride-forecaster-api:latest
+    container_name: ride-forecaster-api
+    ports:
+      - "8999:8000"
+    environment:
+      FEAST_REPO_PATH: /app/feature_repo
+      FEAST_CONFIG_PATH: /app/feature_repo/feature_store.dev.yaml
+      FEAST_PROJECT: nyc_taxi
+      FEAST_PROVIDER: local
+      FEAST_REGISTRY_TYPE: remote
+      FEAST_REGISTRY_SERVER: ${FEAST_REGISTRY_SERVER:-feast-registry-server:6570}
+      FEAST_OFFLINE_STORE_TYPE: remote
+      FEAST_ONLINE_SERVER: ${FEAST_ONLINE_SERVER:-http://feast-online-server:6566}
+      FEAST_OFFLINE_SERVER_HOST: ${FEAST_OFFLINE_SERVER_HOST:-feast-offline-server}
+      FEAST_OFFLINE_SERVER_PORT: ${FEAST_OFFLINE_SERVER_PORT:-8815}
+      FEAST_ONLINE_STORE_TYPE: remote
+    restart: unless-stopped
+    networks:
+      - doan_nyc_network

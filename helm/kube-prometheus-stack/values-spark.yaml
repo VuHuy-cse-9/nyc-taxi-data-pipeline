@@ -1,0 +1,89 @@
+# Scrape the Spark Operator's master, worker, and Connect driver pods by their
+# standard spark-role labels. The operator controls pod-template metadata, so
+# selectors do not depend on custom annotations surviving reconciliation.
+prometheus:
+  prometheusSpec:
+    additionalScrapeConfigs:
+      - job_name: spark-master
+        scrape_interval: 30s
+        metrics_path: /metrics/master/prometheus/
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [computing-ns]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_spark_role]
+            action: keep
+            regex: master
+          - source_labels: [__meta_kubernetes_pod_ip]
+            action: replace
+            regex: (.+)
+            replacement: $1:8080
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+      - job_name: spark-applications
+        scrape_interval: 30s
+        metrics_path: /metrics/applications/prometheus/
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [computing-ns]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_spark_role]
+            action: keep
+            regex: master
+          - source_labels: [__meta_kubernetes_pod_ip]
+            action: replace
+            regex: (.+)
+            replacement: $1:8080
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+      - job_name: spark-worker
+        scrape_interval: 30s
+        metrics_path: /metrics/prometheus/
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [computing-ns]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_spark_role]
+            action: keep
+            regex: worker
+          - source_labels: [__meta_kubernetes_pod_ip]
+            action: replace
+            regex: (.+)
+            replacement: $1:8081
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+      - job_name: spark-connect-driver
+        scrape_interval: 30s
+        metrics_path: /metrics/prometheus/
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [computing-ns]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            action: keep
+            regex: spark-connect
+          - source_labels: [__meta_kubernetes_pod_label_spark_role]
+            action: keep
+            regex: driver
+          - source_labels: [__meta_kubernetes_pod_ip]
+            action: replace
+            regex: (.+)
+            replacement: $1:4040
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace

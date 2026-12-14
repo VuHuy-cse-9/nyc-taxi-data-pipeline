@@ -1,0 +1,79 @@
+networks:
+  doan_nyc_network:
+    external: true
+  k3d_data_platform:
+    name: k3d-data-platform-cluster
+    external: true
+
+services:
+  spark-master:
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.8}
+    cpus: 0.5
+    mem_limit: 1g
+    ports:
+      - "7077:7077"
+      - "18081:8080"
+    environment:
+      MODE: "master"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro
+
+  spark-worker:
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.8}
+    cpus: 3.0
+    mem_limit: 5g
+    ports:
+      - "18082:8081"
+    environment:
+      MODE: "worker"
+      SPARK_WORKER_CORES: "4"
+      SPARK_WORKER_MEMORY: "4g"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
+      - k3d_data_platform
+    depends_on:
+      - spark-master
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro
+
+  spark-connect:
+    image: ${SPARK_IMAGE:-localhost:5000/nyc-data-platform/offline-spark:1.8}
+    cpus: 1.5
+    mem_limit: 2560m
+    ports:
+      - "15002:15002"
+      - "14040:4040"
+    environment:
+      MODE: "connect"
+      MINIO_ENDPOINT: "http://minio.172.18.0.3.nip.io:32219"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      MINIO_SECURE: "false"
+      SPARK_CONNECT_CORES_MAX: "3"
+      SPARK_EXECUTOR_MEMORY: "3g"
+      SPARK_DRIVER_MEMORY: "1g"
+      SPARK_MEMORY_FRACTION: "0.6"
+      METADATA_URI: "thrift://hive-metastore:9083"
+      DATAMART_ENDPOINT: "datamart_db"
+    networks:
+      - doan_nyc_network
+      - k3d_data_platform
+    depends_on:
+      - spark-master
+      - spark-worker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./src/offline_pipeline/batch_engine/spark/metrics.properties:/opt/spark/conf/metrics.properties:ro

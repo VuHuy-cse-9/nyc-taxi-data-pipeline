@@ -1,0 +1,21 @@
+{{- if .Values.flink.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: online-taxi-features
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+spec:
+  ingressClassName: {{ .Values.flink.ingress.className | quote }}
+  rules:
+    - host: {{ .Values.flink.ingress.host | quote }}
+      http:
+        paths:
+          - path: {{ .Values.flink.ingress.path | quote }}
+            pathType: Prefix
+            backend:
+              service:
+                name: online-taxi-features-rest
+                port:
+                  number: 8081
+{{- end }}

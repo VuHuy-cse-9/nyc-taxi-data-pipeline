@@ -1,0 +1,15 @@
+# Apply after the synced credentials have passed a PostgreSQL login check.
+trino:
+  envFrom:
+    - secretRef:
+        name: trino-catalog-credentials
+    - secretRef:
+        name: trino-minio-endpoint
+    - secretRef:
+        name: trino-datamart-credentials
+  catalogs:
+    datamart: |
+      connector.name=postgresql
+      connection-url=jdbc:postgresql://${ENV:DATAMART_ENDPOINT}:${ENV:DATAMART_PORT}/${ENV:DATAMART_DB}
+      connection-user=${ENV:DATAMART_USER}
+      connection-password=${ENV:DATAMART_PASSWORD}

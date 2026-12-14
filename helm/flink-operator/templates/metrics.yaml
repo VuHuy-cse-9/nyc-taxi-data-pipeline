@@ -1,0 +1,55 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: flink-kubernetes-operator-metrics
+  labels:
+    app.kubernetes.io/part-of: nyc-taxi-streaming
+    app.kubernetes.io/component: metrics
+spec:
+  selector:
+    app.kubernetes.io/name: flink-kubernetes-operator
+  ports:
+    - name: metrics
+      port: {{ .Values.monitoring.operatorPort }}
+      targetPort: metrics
+      protocol: TCP
+---
+{{- range .Values.flink.jobs }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}-metrics
+  labels:
+    app.kubernetes.io/part-of: nyc-taxi-streaming
+    app.kubernetes.io/component: metrics
+spec:
+  selector:
+    app: {{ .name }}
+    type: flink-native-kubernetes
+  ports:
+    - name: metrics
+      port: {{ $.Values.monitoring.flinkPort }}
+      targetPort: {{ $.Values.monitoring.flinkPort }}
+      protocol: TCP
+---
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: taxi-flink-metrics
+  labels:
+    release: {{ .Values.monitoring.prometheusRelease | quote }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: nyc-taxi-streaming
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.monitoring.scrapeInterval }}
+{{- end }}

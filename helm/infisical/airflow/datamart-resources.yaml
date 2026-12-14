@@ -1,0 +1,29 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: datamart-credentials
+  namespace: orchestrator-ns
+spec:
+  infisicalAuthRef:
+    name: minio
+    namespace: orchestrator-ns
+  sources:
+    - projectSlug: data-platform-storage-vs-z0
+      environmentSlug: dev
+      secretPath: /
+  syncOptions:
+    refreshInterval: 1m
+  targets:
+    - name: airflow-datamart-credentials
+      namespace: orchestrator-ns
+      kind: Secret
+      creationPolicy: Owner
+      secretType: Opaque
+      template:
+        engineVersion: v1
+        data:
+          DATAMART_DB: '{{ .postgres_golden_db.Value }}'
+          DATAMART_ENDPOINT: datamart-postgres.storage-ns.svc.cluster.local
+          DATAMART_PASSWORD: '{{ .postgres_golden_password.Value }}'
+          DATAMART_PORT: '{{ .postgres_golden_port.Value }}'
+          DATAMART_USER: '{{ .postgres_golden_user.Value }}'

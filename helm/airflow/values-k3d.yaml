@@ -1,0 +1,214 @@
+# Local k3d deployment using the upstream Airflow 3.1.7 chart/image.
+# Sensitive Airflow and PostgreSQL values are supplied by the
+# airflow-runtime-secrets Secret; do not put credentials in this file.
+defaultAirflowRepository: apache/airflow
+defaultAirflowTag: "3.1.7"
+airflowVersion: "3.1.7"
+
+executor: KubernetesExecutor
+allowPodLaunching: true
+multiNamespaceMode: false
+imagePullSecrets:
+  - name: harbor-image-pull
+
+# Used by DAG definitions to construct private Harbor image references.
+extraEnvFrom: |
+  - configMapRef:
+      name: airflow-registry-config
+
+ingress:
+  apiServer:
+    enabled: true
+    ingressClassName: nginx
+    path: /
+    pathType: Prefix
+    hosts:
+      - name: airflow.localhost
+        tls:
+          enabled: false
+
+# The k3d cluster already has a local-path StorageClass.
+postgresql:
+  enabled: true
+  auth:
+    username: airflow
+    database: airflow
+    existingSecret: airflow-runtime-secrets
+    secretKeys:
+      adminPasswordKey: postgres-password
+      userPasswordKey: airflow-db-password
+  primary:
+    persistence:
+      enabled: true
+      storageClass: local-path
+      size: 8Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+data:
+  metadataSecretName: airflow-runtime-secrets
+
+# These keys are preserved from the current release and stored in the
+# externally managed airflow-runtime-secrets Kubernetes Secret.
+fernetKeySecretName: airflow-runtime-secrets
+apiSecretKeySecretName: airflow-runtime-secrets
+jwtSecretName: airflow-runtime-secrets
+
+# Redis and static Celery workers are not needed with KubernetesExecutor.
+redis:
+  enabled: false
+workers:
+  celery:
+    # KubernetesExecutor task pods use the worker service account from the
+    # chart's default pod template, even when no Celery workers run.
+    enableDefault: true
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  serviceAccount:
+    create: true
+
+flower:
+  enabled: false
+statsd:
+  enabled: false
+
+apiServer:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+scheduler:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+dagProcessor:
+  enabled: true
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+triggerer:
+  # Current DAGs use synchronous operators and reschedule-mode sensors only.
+  # Enable the triggerer if a deferrable operator or sensor is added.
+  enabled: false
+  replicas: 1
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+migrateDatabaseJob:
+  useHelmHooks: false
+  applyCustomEnv: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+createUserJob:
+  enabled: true
+  useHelmHooks: false
+  applyCustomEnv: false
+  # Keep the UI credentials in a Kubernetes Secret and sync the password into
+  # Airflow's metadata database whenever this job runs.
+  command:
+    - bash
+    - -c
+  args:
+    - >-
+      airflow users reset-password
+      --username "$AIRFLOW_ADMIN_USERNAME"
+      --password "$AIRFLOW_ADMIN_PASSWORD"
+      || airflow users create
+      --username "$AIRFLOW_ADMIN_USERNAME"
+      --firstname Airflow
+      --lastname Admin
+      --role Admin
+      --email airflow@example.com
+      --password "$AIRFLOW_ADMIN_PASSWORD"
+  env:
+    - name: AIRFLOW_ADMIN_USERNAME
+      valueFrom:
+        secretKeyRef:
+          name: airflow-runtime-secrets
+          key: airflow-admin-username
+    - name: AIRFLOW_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: airflow-runtime-secrets
+          key: airflow-admin-password
+  defaultUser:
+    role: Admin
+    username: airflow
+    email: airflow@example.com
+    firstName: Airflow
+    lastName: Admin
+    password: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+dags:
+  mountPath: /opt/airflow/dags
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClassName: local-path
+    accessMode: ReadWriteOnce
+    existingClaim: ""
+  gitSync:
+    enabled: false
+
+logs:
+  persistence:
+    enabled: true
+    accessMode: ReadWriteOnce
+    size: 8Gi
+    storageClassName: local-path
+
+config:
+  dag_processor:
+    # This development deployment has only a few DAG files to parse.
+    parsing_processes: 1
+    # Pick up DAG-only publishes promptly without restarting Airflow.
+    min_file_process_interval: 30
+  core:
+    auth_manager: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    dags_folder: /opt/airflow/dags/current

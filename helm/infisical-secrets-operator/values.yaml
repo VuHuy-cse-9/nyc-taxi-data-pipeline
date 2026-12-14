@@ -1,0 +1,177 @@
+# -- The Infisical API host URL. This is the default host used when no hostAPI is set on the CRD or global ConfigMap.
+hostAPI: "https://app.infisical.com/api"
+
+logger:
+  # -- The output of the logs. Can be "stdout" or "stderr". Defaults to "stderr".
+  writer: "stderr"
+
+controllerManager:
+  serviceAccount:
+    create: true
+    name: ""
+    annotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  # -- Extra volumes to add to the pod
+  extraVolumes: []
+  # -- Extra init containers to add to the pod
+  extraInitContainers: []
+  manager:
+    args:
+    - --metrics-bind-address=:8443
+    - --leader-elect
+    - --health-probe-bind-address=:8081
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      readOnlyRootFilesystem: true
+    image:
+      repository: infisical/kubernetes-operator
+      tag: v0.11.22
+    resources:
+      limits:
+        cpu: 500m
+        memory: 128Mi
+      requests:
+        cpu: 10m
+        memory: 64Mi
+    # -- Extra environment variables to add to the manager container
+    extraEnv: []
+    # -- Extra volume mounts to add to the manager container
+    extraVolumeMounts: []
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  replicas: 1
+kubernetesClusterDomain: cluster.local
+
+# DEPRECATED: Use scopedNamespaces instead. This field will be removed in a future version.
+# If both scopedNamespace and scopedNamespaces are set, scopedNamespaces takes precedence.
+scopedNamespace: ""
+
+# List of namespaces to watch. If empty, the operator watches all namespaces (cluster-scoped).
+# When scopedRBAC is true, a Role and RoleBinding will be created in each namespace.
+# Example:
+#   scopedNamespaces:
+#     - team-a-namespace
+#     - team-b-namespace
+scopedNamespaces: []
+
+scopedRBAC: false
+
+# -- Restricts v1beta1 resources (InfisicalAuth, InfisicalConnection, InfisicalStaticSecret,
+# InfisicalStaticSecretPush) to objects in their own namespace: Secrets, ServiceAccounts,
+# InfisicalAuths, InfisicalConnections and sync targets. The default InfisicalAuth and
+# InfisicalConnection then only work for resources in the operator's namespace.
+# v1alpha1 resources (InfisicalSecret, InfisicalPushSecret, InfisicalDynamicSecret) aren't
+# restricted, so restrict who can create them with RBAC.
+# @type: boolean
+namespaceIsolation: false
+
+# -- Max concurrent reconciles for each of InfisicalStaticSecret, InfisicalStaticSecretPush and InfisicalDynamicSecretLease. Must be at least 1.
+maxConcurrency: 1
+
+installCRDs: true
+
+# -- Creates the default InfisicalConnection and InfisicalAuth as Helm hooks, so they are applied
+# after the CRDs. Argo CD users MUST set this to false, otherwise syncs hang until the whole app is healthy.
+# Helm CLI / Flux users should keep it true: with false, a fresh install fails unless the CRDs already
+# exist, and switching an existing release to false needs a one-time `helm upgrade --take-ownership`.
+# @type: boolean
+defaultResourcesHelmHooks: true
+
+imagePullSecrets: []
+
+# Configures the default InfisicalConnection CR which will be used by resources
+# if they do not specify a connection reference. The name is 'default' and will
+# always be installed in the same namespace as the operator.
+defaultInfisicalConnection:
+  # -- Toggles the deployment of the default InfisicalConnection CR
+  # @type: boolean
+  enabled: false
+
+  # -- Address of the Infisical instance API
+  # @type: string
+  # Example: https://app.infisical.com/api
+  address: ""
+
+  # -- TLS configuration for the connection
+  tls:
+    # -- Reference to a Kubernetes secret containing the CA certificate
+    caCertificate:
+      # -- Name of the Kubernetes secret
+      # @type: string
+      name: ""
+      # -- Namespace of the Kubernetes secret
+      # @type: string
+      namespace: ""
+      # -- Key in the secret that contains the certificate
+      # @type: string
+      key: ""
+
+# Configures the default InfisicalAuth CR which will be used by resources
+# if they do not specify an auth reference. The name is 'default' and will
+# always be installed in the same namespace as the operator.
+defaultInfisicalAuth:
+  # -- Toggles the deployment of the default InfisicalAuth CR
+  # @type: boolean
+  enabled: false
+
+  # -- Reference to the InfisicalConnection used by this auth. If omitted, the
+  # default InfisicalConnection is used.
+  infisicalConnectionRef:
+    # @type: string
+    name: ""
+    # -- Defaults to the operator namespace when empty
+    # @type: string
+    namespace: ""
+
+  # -- Authentication method. One of: universal, kubernetes, aws-iam, azure,
+  # gcp-id-token, gcp-iam, ldap. Required when enabled.
+  # @type: string
+  method: ""
+
+  # -- Configuration for the selected method. Only the block matching `method`
+  # needs to be set, and it follows the InfisicalAuth CRD spec. Example:
+  # universal:
+  #   clientIdRef:
+  #     name: infisical-universal-auth
+  #     namespace: infisical-operator-system
+  #     key: clientId
+  #   clientSecretRef:
+  #     name: infisical-universal-auth
+  #     namespace: infisical-operator-system
+  #     key: clientSecret
+  universal: {}
+  kubernetes: {}
+  awsIam: {}
+  azure: {}
+  gcpIdToken: {}
+  gcpIam: {}
+  ldap: {}
+
+metricsService:
+  ports:
+    - name: https
+      port: 8443
+      protocol: TCP
+      targetPort: 8443
+  type: ClusterIP
+
+telemetry:
+  serviceMonitor:
+    enabled: false
+
+    selectors: {}
+    releaseLabel: prometheus
+    scheme: https
+    port: https
+    path: /metrics
+    bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    interval: 30s
+    scrapeTimeout: 10s

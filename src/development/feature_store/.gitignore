@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+models/*.joblib
+feature_repo/data/
+feature_repo/registry.db

@@ -1,0 +1,8 @@
+mirrors:
+  "harbor.code-repository.services.local:5000":
+    endpoint:
+      - "http://harbor.code-repository.services.local:5000"
+  # Compatibility for workloads that still use the original gateway.
+  "172.18.0.1:5000":
+    endpoint:
+      - "http://172.18.0.1:5000"

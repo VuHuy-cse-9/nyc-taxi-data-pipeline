@@ -1,0 +1,31 @@
+services:
+  jenkins:
+    image: jenkins/jenkins:2.590
+    container_name: jenkins
+    restart: unless-stopped
+    ports:
+      - 8081:8080
+    volumes:
+      - ./assets/volumes/jenkins_home:/var/jenkins_home
+
+  jenkins-agent:
+    image: nyc-taxi-jenkins-agent:latest
+    build:
+      context: ./src/jenkins/agent
+      dockerfile: Dockerfile
+    container_name: jenkins-agent
+    restart: unless-stopped
+    depends_on:
+      - jenkins
+    environment:
+      JENKINS_AGENT_SSH_PUBKEY_FILE: /run/jenkins-agent/authorized_key
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    group_add:
+      - "${DOCKER_GID:-999}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "${JENKINS_AGENT_SSH_PUBKEY_FILE:?Set JENKINS_AGENT_SSH_PUBKEY_FILE to the public key file path}:/run/jenkins-agent/authorized_key:ro"
+      - ./assets/volumes/jenkins_agent_host_keys:/var/jenkins-agent-host-keys
+    expose:
+      - "22"

@@ -1,0 +1,67 @@
+apiVersion: spark.apache.org/v1
+kind: SparkCluster
+metadata:
+  name: spark-cluster
+  namespace: computing-ns
+spec:
+  runtimeVersions:
+    sparkVersion: "4.0.2"
+  clusterTolerations:
+    instanceConfig:
+      initWorkers: 1
+      minWorkers: 1
+      maxWorkers: 1
+  masterSpec:
+    statefulSetSpec:
+      template:
+        spec:
+          containers:
+            - name: master
+              image: localhost:5000/nyc-data-platform/offline-spark:1.9
+              imagePullPolicy: Never
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 1Gi
+                limits:
+                  cpu: 500m
+                  memory: 1Gi
+  workerSpec:
+    statefulSetSpec:
+      template:
+        spec:
+          containers:
+            - name: worker
+              image: localhost:5000/nyc-data-platform/offline-spark:1.9
+              imagePullPolicy: Never
+              env:
+                - name: MINIO_ENDPOINT
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-root-credentials
+                      key: endpoint
+                - name: MINIO_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-root-credentials
+                      key: rootUser
+                - name: MINIO_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-root-credentials
+                      key: rootPassword
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 5Gi
+                limits:
+                  cpu: "3"
+                  memory: 5Gi
+  sparkConf:
+    spark.metrics.conf: /opt/spark/conf/metrics.properties
+    spark.kubernetes.container.image: "localhost:5000/nyc-data-platform/offline-spark:1.9"
+    spark.kubernetes.container.image.pullPolicy: "Never"
+    spark.master.ui.title: "NYC Taxi Spark Cluster"
+    spark.master.rest.host: "0.0.0.0"
+    spark.worker.cores: "4"
+    spark.worker.memory: "4g"

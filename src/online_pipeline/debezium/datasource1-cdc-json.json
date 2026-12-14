@@ -1,0 +1,15 @@
+{
+    "name": "datasource1-json",  
+    "config": {
+      "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+      "database.hostname": "${GREEN_TAXI_DATASOURCE_HOST}",
+      "database.port": "${GREEN_TAXI_DATASOURCE_PORT}",
+      "database.user": "${DATASOURCE1_USER}",
+      "database.password": "${DATASOURCE1_PASSWORD}",
+      "database.dbname" : "${DATASOURCE1_DB}",
+      "plugin.name": "pgoutput",
+      "database.server.name": "customer1",
+      "table.include.list": "public.green_taxi",
+      "topic.prefix": "raw"
+    }
+}

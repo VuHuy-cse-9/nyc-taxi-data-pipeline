@@ -1,0 +1,27 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical
+  namespace: message-queue-ns
+spec:
+  address: http://infisical-infisical.secret-management.svc.cluster.local:8080/api
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: datamart
+  namespace: message-queue-ns
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: message-queue-ns
+  method: universal
+  universal:
+    clientIdRef:
+      name: connect-infisical-auth
+      namespace: message-queue-ns
+      key: clientId
+    clientSecretRef:
+      name: connect-infisical-auth
+      namespace: message-queue-ns
+      key: clientSecret

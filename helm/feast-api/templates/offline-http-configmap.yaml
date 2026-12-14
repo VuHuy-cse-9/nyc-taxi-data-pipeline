@@ -1,0 +1,11 @@
+{{- if .Values.offline.http.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "feast-api.fullname" . }}-offline-http
+  labels:
+    {{- include "feast-api.labels" . | nindent 4 }}
+data:
+  offline_http.py: |
+    {{- .Files.Get "files/offline_http.py" | nindent 4 }}
+{{- end }}

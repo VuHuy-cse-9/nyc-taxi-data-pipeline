@@ -1,0 +1,6 @@
+dependencies:
+- name: trino
+  repository: https://trinodb.github.io/charts/
+  version: 1.40.0
+digest: sha256:9905cca8a14b7db3225fb0be78006de50be664f7a7c4283556cc8318bf9ece57
+generated: "2026-11-24T22:38:02.314429362+07:00"

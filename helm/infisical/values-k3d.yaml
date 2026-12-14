@@ -1,0 +1,48 @@
+# Local k3d deployment. Secret values are provisioned separately by
+# ./helm/infisical/install-k3d.sh and are never stored in this values file.
+infisical:
+  replicaCount: 1
+  kubeSecretRef: infisical-runtime
+  autoBootstrap:
+    enabled: false
+
+ingress:
+  enabled: true
+  hostName: infisical.localhost
+  ingressClassName: nginx
+  nginx:
+    enabled: false
+
+postgresql:
+  enabled: true
+  fullnameOverride: infisical-postgresql
+  auth:
+    username: infisical
+    database: infisical
+    existingSecret: infisical-postgresql-auth
+  primary:
+    persistence:
+      enabled: true
+      storageClass: local-path
+      size: 8Gi
+  useExistingPostgresSecret:
+    enabled: true
+    existingConnectionStringSecret:
+      name: infisical-postgresql-auth
+      key: connection-uri
+
+redis:
+  enabled: true
+  fullnameOverride: infisical-redis
+  auth:
+    existingSecret: infisical-redis-auth
+    existingSecretPasswordKey: redis-password
+  master:
+    persistence:
+      enabled: true
+      storageClass: local-path
+      size: 2Gi
+
+# The shared NGINX controller already serves this cluster's application routes.
+ingress-nginx:
+  enabled: false

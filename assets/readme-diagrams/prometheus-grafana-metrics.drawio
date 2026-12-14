@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="Electron">
+  <diagram id="prometheus-grafana-metrics" name="Kubernetes monitoring with Prometheus and Grafana">
+    <mxGraphModel grid="1" gridSize="10" page="0" background="#ffffff">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Kubernetes monitoring with Prometheus and Grafana" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;fontSize=28;fontStyle=1;fontColor=#17283f;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="840" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="targets" value="" style="rounded=1;arcSize=8;strokeColor=none;fillColor=#edf5fc;" vertex="1" parent="1">
+          <mxGeometry x="0" y="56" width="429" height="318" as="geometry" />
+        </mxCell>
+        <mxCell id="monitoring" value="" style="rounded=1;arcSize=8;strokeColor=none;fillColor=#edf5fc;" vertex="1" parent="1">
+          <mxGeometry x="475" y="56" width="365" height="318" as="geometry" />
+        </mxCell>
+        <mxCell id="targets-title" value="Metrics sources" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;fontSize=17;fontStyle=1;fontColor=#17283f;" vertex="1" parent="1">
+          <mxGeometry x="15" y="65" width="394" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="monitoring-title" value="Monitoring namespace" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;fontSize=17;fontStyle=1;fontColor=#17283f;" vertex="1" parent="1">
+          <mxGeometry x="490" y="65" width="332" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="kafka" value="&lt;b&gt;Kafka and Debezium&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#43556b;font-size:15px&quot;&gt;Broker and Connect JMX&lt;br&gt;Connector and task status&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=13;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="15" y="108" width="191" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="flink" value="&lt;b&gt;Flink&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#43556b;font-size:15px&quot;&gt;Operator, JobManager,&lt;br&gt;and TaskManager metrics&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=13;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="223" y="108" width="191" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="spark" value="&lt;b&gt;Spark&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#43556b;font-size:15px&quot;&gt;Master, worker, and&lt;br&gt;Spark Connect driver&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=13;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="15" y="198" width="191" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="platform" value="&lt;b&gt;Other services&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#43556b;font-size:15px&quot;&gt;Ingress, Jenkins, Trino&lt;br&gt;Postgres, Superset, Feast*&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=13;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="223" y="198" width="191" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="kubernetes" value="&lt;b&gt;Kubernetes&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#43556b;font-size:15px&quot;&gt;Node and workload metrics&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=13;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="15" y="288" width="399" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="prometheus" value="&lt;b&gt;Prometheus&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#43556b;font-size:15px&quot;&gt;Scrapes ServiceMonitor targets&lt;br&gt;and discovers Spark pods by label&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=13;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="495" y="156" width="325" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="grafana" value="&lt;b&gt;Grafana&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;color:#43556b;font-size:15px&quot;&gt;Platform dashboards and Explore&lt;/span&gt;" style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;rounded=1;arcSize=13;fillColor=#ffffff;strokeColor=#b4cadd;fontSize=18;fontColor=#17283f;spacing=5;" vertex="1" parent="1">
+          <mxGeometry x="495" y="270" width="325" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="targets-to-prometheus" style="endArrow=block;endFill=1;endSize=7;strokeColor=#285b8d;strokeWidth=1.7;exitX=1;exitY=0.44;entryX=0;entryY=0.5;" edge="1" parent="1" source="targets" target="prometheus">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="prometheus-to-grafana" style="endArrow=block;endFill=1;endSize=7;strokeColor=#285b8d;strokeWidth=1.7;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="prometheus" target="grafana">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="feast-note" value="* Feast metrics require the online ServiceMonitor." style="html=1;whiteSpace=wrap;fontFamily=Helvetica;verticalAlign=middle;text;align=left;fontSize=15;fontColor=#43556b;" vertex="1" parent="1">
+          <mxGeometry x="0" y="381" width="840" height="24" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
